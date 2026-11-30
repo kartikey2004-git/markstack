@@ -40,7 +40,6 @@ const productLinks: FooterLink[] = [
 ];
 
 const workspaceLinks: FooterLink[] = [
-  { label: "Blogs", href: "/blogs" },
   { label: "Canvases", href: "/canvases" },
   { label: "Editor", href: "/editor" },
 ];
@@ -99,10 +98,15 @@ function FooterNavLink({ label, href }: FooterLink) {
   );
 }
 
-export function Footer() {
+interface FooterProps {
+  // Narrow content column (landing page). Default is the app's wide column.
+  narrow?: boolean;
+}
+
+export function Footer({ narrow = false }: FooterProps) {
   return (
     <footer className="border-t border-border/60 bg-muted/30 backdrop-blur">
-      <AppContainer className="px-6 py-8 sm:py-10">
+      <AppContainer className={narrow ? "max-w-5xl px-6 py-8 sm:py-10" : "px-6 py-8 sm:py-10"}>
         <div className="grid gap-10 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 lg:gap-8 lg:items-start">
           <div className="space-y-3">
             <h4 className="text-sm font-medium text-foreground">About App</h4>

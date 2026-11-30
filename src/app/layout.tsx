@@ -4,6 +4,9 @@ import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 import { Providers } from "./providers";
 import { Analytics } from "@vercel/analytics/react";
+import { SEO_CONFIG } from "@/config/seo";
+import { BRANDING_CONFIG } from "@/config/branding";
+import { CODEBLOCK_CONFIG } from "@/config/codeblock";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -21,9 +24,15 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "MarkStack",
-  description:
-    "Creator workspace with visual canvases, blog publishing, and task planning",
+  title: SEO_CONFIG.siteName,
+  description: SEO_CONFIG.siteDescription,
+  icons: { icon: BRANDING_CONFIG.faviconPath },
+  other: Object.fromEntries(
+    SEO_CONFIG.metaTags.map((tag) => [tag.name, tag.content]),
+  ),
+  robots: SEO_CONFIG.indexable
+    ? { index: true, follow: true }
+    : { index: false, follow: false },
 };
 
 export default function RootLayout({
@@ -32,10 +41,40 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="scroll-smooth" suppressHydrationWarning>
+    <html
+      lang="en"
+      className="scroll-smooth"
+      suppressHydrationWarning
+      style={
+        BRANDING_CONFIG.accentColor
+          ? ({ "--primary": BRANDING_CONFIG.accentColor } as React.CSSProperties)
+          : undefined
+      }
+    >
+      <head>
+        <link
+          rel="stylesheet"
+          href={`/highlight/${CODEBLOCK_CONFIG.theme}.css`}
+        />
+      </head>
       <body
         className={`${inter.variable} ${geistSans.variable} ${geistMono.variable} antialiased`}
       >
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              "@context": "https://schema.org",
+              "@type": "Organization",
+              name: SEO_CONFIG.organization.name,
+              url: SEO_CONFIG.organization.url,
+              ...(SEO_CONFIG.organization.logo && {
+                logo: SEO_CONFIG.organization.logo,
+              }),
+              sameAs: SEO_CONFIG.organization.sameAs,
+            }),
+          }}
+        />
         <Analytics />
         <Providers>
           {children}

@@ -47,7 +47,7 @@ export function MechanismPipeline() {
         }}
       />
 
-      <AppContainer className="relative z-10 max-w-6xl">
+      <AppContainer className="relative z-10 max-w-5xl">
         <div className="text-center">
           <div className="inline-flex bg-muted px-2 py-1 font-mono text-[9px] uppercase tracking-[0.25em] text-foreground">
             The creator workflow, reimagined

@@ -1,7 +1,6 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import "highlight.js/styles/github-dark.css";
 import type { SerializedMdx } from "@/lib/markdown/mdx-renderer";
 import { mdxComponents } from "@/components/shared/mdx-components";
 

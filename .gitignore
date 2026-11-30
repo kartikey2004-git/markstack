@@ -45,3 +45,6 @@ next-env.d.ts
 # Local editor and prompt config (not part of the project)
 .vscode/
 .github/prompts/
+
+# second dev server build dir
+/.next-test/

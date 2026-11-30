@@ -35,7 +35,7 @@ export default function ReplyRateSection() {
         }}
       />
 
-      <div className="relative mx-auto max-w-6xl border border-border bg-card p-6 md:p-8">
+      <div className="relative mx-auto max-w-5xl border border-border bg-card p-6 md:p-8">
         {/* Header */}
         <div className="max-w-5xl">
           <div className="inline-flex items-center bg-muted px-3 py-2 text-xs uppercase tracking-[0.2em] text-foreground">

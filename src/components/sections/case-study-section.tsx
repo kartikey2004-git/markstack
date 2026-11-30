@@ -17,7 +17,7 @@ export default function CaseStudiesSection() {
         }}
       />
 
-      <div className="relative mx-auto max-w-4xl border border-border bg-card p-4 md:p-6">
+      <div className="relative mx-auto max-w-5xl border border-border bg-card p-4 md:p-6">
         {/* Header */}
         <div className="py-8 text-center">
           <div className="mb-4 inline-flex bg-muted px-2 py-1 font-mono text-[9px] uppercase tracking-[0.25em] text-foreground">

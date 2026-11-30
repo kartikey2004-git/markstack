@@ -82,17 +82,13 @@ export function HeroNew() {
     if (isAuthenticated) {
       router.push("/editor");
     } else {
-      router.push("/auth?callbackUrl=/editor");
+      router.push("/auth?tab=signup&callbackUrl=/editor");
     }
-  };
-
-  const handleBrowseContent = () => {
-    router.push("/blogs");
   };
 
   return (
     <section className="relative overflow-hidden bg-background pt-12 pb-20 sm:pt-16 md:pt-20 md:pb-24">
-      <AppContainer className="relative z-10">
+      <AppContainer className="relative z-10 max-w-5xl">
         <div className="grid items-center gap-14 xl:grid-cols-2 xl:gap-20">
           {/* Copy */}
           <div className="text-center xl:text-left">
@@ -120,16 +116,6 @@ export function HeroNew() {
                 disabled={isAuthenticated === null}
               >
                 Start writing
-                <ArrowRight className="ml-2 h-4 w-4" />
-              </Button>
-
-              <Button
-                size="lg"
-                variant="outline"
-                className="h-12 rounded-none border-border px-7 text-[15px] font-medium"
-                onClick={handleBrowseContent}
-              >
-                Browse content
               </Button>
             </div>
 
