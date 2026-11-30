@@ -1,14 +1,14 @@
-import { HeroNew } from "@/components/sections/hero-new";
-import { MechanismPipeline } from "@/components/sections/mechanism-pipeline";
-import ReplyRateSection from "@/components/sections/real-message-proof";
-import  FaqSection  from "@/components/sections/faq-section";
-import CaseStudySection from "@/components/sections/case-study-section";
+import { HeroSection } from "@/modules/landing/components/hero-section";
+import { MechanismPipeline } from "@/modules/landing/components/mechanism-pipeline";
+import ReplyRateSection from "@/modules/landing/components/real-message-proof";
+import  FaqSection  from "@/modules/landing/components/faq-section";
+import CaseStudySection from "@/modules/landing/components/case-study-section";
 
 export default function Home() {
   return (
     <>
       <main>
-        <HeroNew />
+        <HeroSection />
         <MechanismPipeline />
         <ReplyRateSection />
         <CaseStudySection />

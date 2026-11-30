@@ -10,9 +10,6 @@
 !.yarn/releases
 !.yarn/versions
 
-# testing
-/coverage
-
 # next.js
 /.next/
 /out/
@@ -46,5 +43,5 @@ next-env.d.ts
 .vscode/
 .github/prompts/
 
-# second dev server build dir
-/.next-test/
+# second dev server build dirs
+/.next-*/

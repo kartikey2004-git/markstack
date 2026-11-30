@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireBlogExportAccess } from "@/lib/blog-export/blog-export-auth";
-import { createMarkdownExportResponse } from "@/lib/blog-export/markdown-export";
+import { requireBlogExportAccess } from "@/modules/blogs/export/authorize";
+import { createMarkdownExportResponse } from "@/modules/blogs/export/markdown-response";
 
 export async function GET(
   _request: NextRequest,

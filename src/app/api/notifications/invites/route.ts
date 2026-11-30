@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
-import { requireApiAuth } from "@/lib/auth-utils";
-import db from "@/lib/database";
-import { normalizeEmail } from "@/lib/blog-invites";
+import { requireApiAuth } from "@/modules/auth/session";
+import db from "@/common/server/database";
+import { normalizeEmail } from "@/modules/blogs/invites";
 
-// Pending invites addressed to the signed-in user's email (shown in the notification bell).
 export async function GET() {
   const user = await requireApiAuth();
   if (user instanceof NextResponse) return user;

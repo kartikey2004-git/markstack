@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { TooltipProvider } from "@/common/ui/tooltip";
 
 interface ProvidersProps {
   children: ReactNode;

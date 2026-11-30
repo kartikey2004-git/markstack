@@ -1,10 +1,9 @@
-import { AuthTabs } from "@/components/auth/auth-tabs";
-import { getSafeCallbackUrl } from "@/lib/safe-redirect";
+import { AuthTabs } from "@/modules/auth/components/auth-tabs";
+import { getSafeCallbackUrl } from "@/modules/auth/safe-redirect";
 import { redirect } from "next/navigation";
-import { getSession } from "@/lib/auth-utils";
-import { AppContainer } from "@/components/layout/app-container";
+import { getSession } from "@/modules/auth/session";
+import { AppContainer } from "@/common/components/app-container";
 
-// Human-readable name of the protected page the visitor was trying to open.
 const DESTINATION_LABELS: Array<{ prefix: string; label: string }> = [
   { prefix: "/editor", label: "Editor" },
   { prefix: "/canvases", label: "Canvases" },
@@ -28,10 +27,8 @@ export default async function AuthPage({
   const { tab, callbackUrl } = await searchParams;
 
   const safeCallbackUrl = getSafeCallbackUrl(callbackUrl);
-  // Only mention a destination when one was actually requested (e.g. via a protected link).
   const destinationLabel = callbackUrl ? getDestinationLabel(safeCallbackUrl) : null;
 
-  // Redirect authenticated users to their callback destination.
   if (session?.user) {
     redirect(safeCallbackUrl);
   }

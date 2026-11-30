@@ -1,5 +1,5 @@
-import { requireAuth } from "@/lib/auth-utils";
-import { NewPostEditor } from "@/components/editor/editor-host";
+import { requireAuth } from "@/modules/auth/session";
+import { NewPostEditor } from "@/modules/editor/components/new-post-editor";
 
 export default async function EditorPage() {
   const user = await requireAuth("/editor");

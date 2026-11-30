@@ -1,9 +1,9 @@
 import { notFound } from "next/navigation";
-import { requireAuth } from "@/lib/auth-utils";
-import db from "@/lib/database";
-import { getBlogRole } from "@/lib/blog-access";
-import { EditorWrapper } from "@/components/editor/editor-wrapper";
-import type { Blog } from "@/types/blog";
+import { requireAuth } from "@/modules/auth/session";
+import db from "@/common/server/database";
+import { getBlogRole } from "@/modules/blogs/access";
+import { EditorWorkspace } from "@/modules/editor/components/editor-workspace";
+import type { Blog } from "@/modules/blogs/types";
 
 export default async function EditorPage({
   params,
@@ -13,7 +13,6 @@ export default async function EditorPage({
   const { id } = await params;
   const user = await requireAuth(`/editor/${id}`);
 
-  // Owners edit their posts; collaborators can open shared posts (editors edit, viewers read).
   const role = await getBlogRole(id, user.id);
   if (!role) {
     notFound();
@@ -30,5 +29,5 @@ export default async function EditorPage({
     status: blog.status as "draft" | "published",
   };
 
-  return <EditorWrapper blog={typedBlog} readOnly={role === "viewer"} isOwner={role === "owner"} />;
+  return <EditorWorkspace blog={typedBlog} readOnly={role === "viewer"} isOwner={role === "owner"} />;
 }

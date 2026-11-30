@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { requireAuth } from "@/lib/auth-utils";
+import { requireAuth } from "@/modules/auth/session";
 
 export default async function CanvasLayout({
   children,

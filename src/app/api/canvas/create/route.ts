@@ -1,46 +1,36 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
-import db from "@/lib/database";
+import { requireApiAuth } from "@/modules/auth/session";
+import db from "@/common/server/database";
 import { nanoid } from "nanoid";
+import type { Prisma } from "@prisma/client";
+import { parseJsonBody, rateLimited } from "@/common/server/request-guards";
+import { checkRateLimit } from "@/common/server/rate-limit";
+import { CANVAS_MAX_BYTES, createCanvasSchema } from "@/modules/canvas/validation";
 
 export async function POST(request: NextRequest) {
   try {
-    const { title, data } = await request.json();
+    const user = await requireApiAuth();
+    if (user instanceof NextResponse) return user;
 
-    // Get the current user session using better-auth
-    const session = await auth.api.getSession({
-      headers: request.headers,
-    });
+    const limit = checkRateLimit({ key: `canvas-create:${user.id}`, limit: 60, windowMs: 60_000 });
+    if (!limit.allowed) return rateLimited(limit.retryAfterSeconds);
 
-    if (!session?.user?.id) {
-      return NextResponse.json(
-        { error: "Unauthorized" },
-        { status: 401 }
-      );
-    }
+    const parsed = await parseJsonBody(request, createCanvasSchema, { maxBytes: CANVAS_MAX_BYTES });
+    if (!parsed.ok) return parsed.response;
+    const { title, data } = parsed.data;
 
-    // Create new canvas with unique ID
-    const canvasId = nanoid();
     const canvas = await db.canvas.create({
       data: {
-        id: canvasId,
-        title:
-          (typeof title === "string" ? title.trim().slice(0, 120) : "") ||
-          "Untitled Canvas",
-        data:
-          data && typeof data === "object"
-            ? data
-            : { elements: [], appState: {}, files: {} },
-        userId: session.user.id,
+        id: nanoid(),
+        title: title || "Untitled Canvas",
+        data: (data ?? { elements: [], appState: {}, files: {} }) as Prisma.InputJsonValue,
+        userId: user.id,
       },
     });
 
     return NextResponse.json({ canvas });
   } catch (error) {
     console.error("Canvas creation error:", error);
-    return NextResponse.json(
-      { error: "Failed to create canvas" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Failed to create canvas" }, { status: 500 });
   }
 }

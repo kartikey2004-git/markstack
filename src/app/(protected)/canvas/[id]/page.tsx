@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { CanvasWorkspace } from "@/components/canvas/canvas-workspace";
+import { CanvasWorkspace } from "@/modules/canvas/components/canvas-workspace";
 
 export default function CanvasPage() {
   const params = useParams();

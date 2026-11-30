@@ -1,8 +1,7 @@
 import type { NextConfig } from "next";
-import { REDIRECTS_CONFIG } from "./src/config/redirects";
+import { REDIRECTS_CONFIG } from "./src/common/config/redirects";
 
 const nextConfig: NextConfig = {
-  // Lets a second dev server run side by side (NEXT_DIST_DIR=.next-test)
   distDir: process.env.NEXT_DIST_DIR || ".next",
   async redirects() {
     return REDIRECTS_CONFIG.map((rule) => ({

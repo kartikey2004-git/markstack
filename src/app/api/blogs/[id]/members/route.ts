@@ -1,15 +1,38 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireApiAuth } from "@/lib/auth-utils";
-import db from "@/lib/database";
-import { recordBlogEvent } from "@/lib/blog-events";
+import { z } from "zod";
+import { parseJsonBody, rateLimited } from "@/common/server/request-guards";
+import { checkRateLimit } from "@/common/server/rate-limit";
+import { requireApiAuth } from "@/modules/auth/session";
+import db from "@/common/server/database";
 import {
   INVITE_TTL_DAYS,
   createInviteToken,
   isInviteRole,
   normalizeEmail,
-} from "@/lib/blog-invites";
+} from "@/modules/blogs/invites";
 
-// Only the owner manages collaborators.
+const MAX_PENDING_INVITES = 50;
+
+const inviteBodySchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .max(254, "Email is too long")
+    .regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "A valid email is required"),
+  role: z.string().optional(),
+});
+
+function getPublicOrigin(request: NextRequest) {
+  const configured = process.env.BETTER_AUTH_URL || process.env.NEXT_PUBLIC_BETTER_AUTH_URL;
+  if (configured) {
+    try {
+      return new URL(configured).origin;
+    } catch {
+    }
+  }
+  return new URL(request.url).origin;
+}
+
 async function requireOwner(blogId: string, userId: string) {
   const blog = await db.blog.findUnique({
     where: { id: blogId },
@@ -42,7 +65,7 @@ export async function GET(
         },
       }),
       db.blogInvite.findMany({
-        where: { blogId: id, acceptedAt: null },
+        where: { blogId: id, acceptedAt: null, expiresAt: { gt: new Date() } },
         orderBy: { createdAt: "desc" },
         select: { id: true, email: true, role: true, expiresAt: true, createdAt: true },
       }),
@@ -68,13 +91,14 @@ export async function POST(
       return NextResponse.json({ error: "Blog not found" }, { status: 404 });
     }
 
-    const body = await request.json();
-    const email = typeof body.email === "string" ? normalizeEmail(body.email) : "";
-    const role = body.role ?? "editor";
+    const limit = checkRateLimit({ key: `invite:${user.id}`, limit: 30, windowMs: 60 * 60_000 });
+    if (!limit.allowed) return rateLimited(limit.retryAfterSeconds);
 
-    if (!email || !email.includes("@")) {
-      return NextResponse.json({ error: "A valid email is required" }, { status: 400 });
-    }
+    const parsed = await parseJsonBody(request, inviteBodySchema, { maxBytes: 10_000 });
+    if (!parsed.ok) return parsed.response;
+    const email = normalizeEmail(parsed.data.email);
+    const role = parsed.data.role ?? "editor";
+
     if (!isInviteRole(role)) {
       return NextResponse.json({ error: "Role must be editor or viewer" }, { status: 400 });
     }
@@ -82,7 +106,6 @@ export async function POST(
       return NextResponse.json({ error: "You already own this blog" }, { status: 400 });
     }
 
-    // Prevent duplicate invites and inviting someone who is already a collaborator.
     const existingUser = await db.user.findUnique({ where: { email }, select: { id: true } });
     if (existingUser) {
       const alreadyMember = await db.blogMember.findUnique({
@@ -101,6 +124,16 @@ export async function POST(
       return NextResponse.json({ error: "An invite is already pending for this email" }, { status: 409 });
     }
 
+    const pendingCount = await db.blogInvite.count({
+      where: { blogId: id, acceptedAt: null, expiresAt: { gt: new Date() } },
+    });
+    if (pendingCount >= MAX_PENDING_INVITES) {
+      return NextResponse.json(
+        { error: `A post can have at most ${MAX_PENDING_INVITES} pending invites. Revoke some first.` },
+        { status: 409 },
+      );
+    }
+
     const expiresAt = new Date(Date.now() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000);
     const token = createInviteToken();
 
@@ -116,9 +149,7 @@ export async function POST(
       select: { id: true, email: true, role: true, expiresAt: true },
     });
 
-    await recordBlogEvent(id, user.id, "invite_sent", `${email} as ${role}`);
-
-    const origin = new URL(request.url).origin;
+    const origin = getPublicOrigin(request);
     return NextResponse.json(
       { invite, inviteUrl: `${origin}/invite/${token}` },
       { status: 201 },
@@ -129,7 +160,6 @@ export async function POST(
   }
 }
 
-// DELETE ?userId=... removes a collaborator; DELETE ?inviteId=... revokes an invite.
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -154,7 +184,6 @@ export async function DELETE(
       if (removed.count === 0) {
         return NextResponse.json({ error: "Member not found" }, { status: 404 });
       }
-      await recordBlogEvent(id, user.id, "member_removed", userId);
       return NextResponse.json({ message: "Member removed" });
     }
 

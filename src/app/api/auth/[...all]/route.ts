@@ -1,4 +1,4 @@
-import { auth } from "@/lib/auth";
+import { auth } from "@/modules/auth/auth-server";
 
 import { toNextJsHandler } from "better-auth/next-js";
 

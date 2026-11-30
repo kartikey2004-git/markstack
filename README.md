@@ -32,14 +32,14 @@ MarkStack is a comprehensive productivity platform designed for developers and c
 
 - **PostgreSQL** - Primary database
 - **Prisma 7.5.0** - ORM and database toolkit
-- **Better Auth 1.5.5** - Authentication solution
+- **Better Auth** - Authentication solution
 
 ### Editor & Canvas
 
 - **Monaco Editor** - Code editing capabilities
 - **Excalidraw** - Virtual whiteboard/drawing canvas
 - **next-mdx-remote** - MDX rendering
-- **highlight.js** - Syntax highlighting
+- **rehype-highlight** - Syntax highlighting
 
 ### AI Integration
 
@@ -49,7 +49,6 @@ MarkStack is a comprehensive productivity platform designed for developers and c
 ### Additional Libraries
 
 - **date-fns** - Date manipulation
-- **lodash.debounce** - Performance optimization
 - **nanoid** - Unique ID generation
 - **react-dropzone** - File upload handling
 - **sonner** - Toast notifications
@@ -59,30 +58,43 @@ MarkStack is a comprehensive productivity platform designed for developers and c
 ```
 markstack/
 ├── src/
-│   ├── app/                    # Next.js App Router pages
-│   │   ├── (authentication)/   # Auth routes
-│   │   ├── (protected)/        # Protected routes
-│   │   ├── (public)/           # Public routes
-│   │   ├── api/                # API routes
-│   │   └── layout.tsx          # Root layout
-│   ├── components/             # React components
-│   │   ├── auth/               # Authentication components
-│   │   ├── canvas/             # Drawing canvas components
-│   │   ├── editor/             # Markdown editor components
-│   │   ├── layout/             # Layout components
-│   │   └── sections/           # Landing page sections
-│   ├── lib/                    # Utility libraries
-│   │   ├── ai/                 # AI integration
-│   │   ├── auth/               # Authentication configuration
-│   │   ├── database/           # Database configuration
-│   │   ├── markdown/           # Markdown processing
-│   │   └── utils.ts            # General utilities
-│   └── types/                  # TypeScript type definitions
+│   ├── app/                    # Routing only: pages, layouts, API route handlers
+│   │   ├── (authentication)/   # Sign-in / sign-up
+│   │   ├── (landing)/          # Public landing page
+│   │   ├── (protected)/        # Signed-in app (editor, canvas) + its sidebar
+│   │   ├── api/                # API routes (HTTP contract)
+│   │   └── invite/             # Invite acceptance page
+│   ├── modules/                # One folder per business domain
+│   │   ├── auth/               # Better Auth setup, session helpers, sign-in UI
+│   │   ├── blogs/              # Posts, access rules, slugs, invites, export, sync
+│   │   ├── editor/             # Markdown editor UI, slash commands, formatting
+│   │   ├── markdown/           # MDX rendering, rehype plugins, mermaid, read time
+│   │   ├── canvas/             # Drawing canvases
+│   │   ├── ai/                 # Gemini-backed "structure markdown"
+│   │   └── landing/            # Marketing sections, top bar, footer
+│   ├── common/                 # Domain-agnostic code: ui/ (shadcn), components/, hooks/, server/, utils/, config/
 ├── prisma/                     # Database schema and migrations
 ├── public/                     # Static assets
-├── .github/                    # GitHub configuration
 └── Configuration files         # Next.js, TypeScript, ESLint, etc.
 ```
+
+### Module boundaries
+
+Dependencies flow one way: `common` -> `modules` -> `app`. There are no barrel
+(`index.ts`) files; import the file you need, for example
+`@/modules/blogs/access`.
+
+| Layer | May import |
+| --- | --- |
+| `common` | nothing outside `common` |
+| `modules/ai`, `auth`, `canvas`, `markdown` | `common` |
+| `modules/blogs` | `common`, `auth`, `markdown` |
+| `modules/editor` | `common`, `blogs`, `markdown` |
+| `modules/landing` | `common`, `auth` |
+| `app` | everything |
+
+ESLint (`no-restricted-imports` in `eslint.config.mjs`) enforces this table, so a
+new cross-feature import fails `npm run lint`. Compose modules in `app/` instead.
 
 ## Getting Started
 
@@ -228,7 +240,7 @@ Google Gemini AI is used for:
 1. Fork the repository
 2. Create a feature branch
 3. Make your changes
-4. Run tests and linting
+4. Run linting
 5. Submit a pull request
 
 ## Support & Maintenance

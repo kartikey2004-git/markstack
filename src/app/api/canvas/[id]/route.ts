@@ -1,15 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
-import db from "@/lib/database";
+import { requireApiAuth } from "@/modules/auth/session";
+import db from "@/common/server/database";
 
-// Canvas data is stored as untyped JSON; these are the keys this route reads.
 interface StoredCanvasData {
   elements?: unknown[];
   appState?: Record<string, unknown>;
   files?: Record<string, unknown>;
 }
 
-// Helper function to sanitize canvas data
 function sanitizeCanvasData(data: StoredCanvasData | null | undefined) {
   if (!data) return { elements: [], appState: {}, files: {} };
 
@@ -43,7 +41,7 @@ function sanitizeCanvasData(data: StoredCanvasData | null | undefined) {
       viewModeEnabled: data.appState?.viewModeEnabled || false,
       zenModeEnabled: data.appState?.zenModeEnabled || false,
       gridModeEnabled: data.appState?.gridModeEnabled || false,
-      ...data.appState, // Merge any other properties
+      ...data.appState,
     },
     files: data.files || {},
   };
@@ -56,16 +54,13 @@ export async function GET(
   try {
     const { id: canvasId } = await params;
 
-    // Get the current user session using better-auth
-    const session = await auth.api.getSession({
-      headers: request.headers,
-    });
+    const user = await requireApiAuth();
+    if (user instanceof NextResponse) return user;
 
-    // Find canvas - user must own it
     const canvas = await db.canvas.findFirst({
       where: {
         id: canvasId,
-        userId: session?.user?.id || "",
+        userId: user.id,
       },
     });
 
@@ -73,7 +68,6 @@ export async function GET(
       return NextResponse.json({ error: "Canvas not found" }, { status: 404 });
     }
 
-    // Sanitize canvas data to ensure proper structure
     const sanitizedCanvas = {
       ...canvas,
       data: sanitizeCanvasData(canvas.data as StoredCanvasData | null),
@@ -89,69 +83,6 @@ export async function GET(
   }
 }
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  try {
-    const { id: canvasId } = await params;
-    const { title } = await request.json();
-
-    // Get the current user session using better-auth
-    const session = await auth.api.getSession({
-      headers: request.headers,
-    });
-
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    // Create new canvas
-    const canvas = await db.canvas.create({
-      data: {
-        id: canvasId,
-        title: title || "Untitled Canvas",
-        data: {
-          elements: [],
-          appState: {
-            collaborators: [],
-            viewBackgroundColor: "#fafafa",
-            currentItemStrokeColor: "#1e1e1e",
-            currentItemBackgroundColor: "transparent",
-            currentItemFillStyle: "solid",
-            currentItemStrokeWidth: 1,
-            currentItemStrokeStyle: "solid",
-            currentItemRoughness: 1,
-            currentItemOpacity: 100,
-            currentFontFamily: 1,
-            currentFontSize: 20,
-            currentTextAlign: "left",
-            currentTextVerticalAlign: "top",
-            currentItemStartArrowhead: null,
-            currentItemEndArrowhead: null,
-            scrollX: 0,
-            scrollY: 0,
-            zoom: { value: 1 },
-            viewModeEnabled: false,
-            zenModeEnabled: false,
-            gridModeEnabled: false,
-          },
-          files: {},
-        },
-        userId: session.user.id,
-      },
-    });
-
-    return NextResponse.json({ canvas });
-  } catch (error) {
-    console.error("Canvas creation error:", error);
-    return NextResponse.json(
-      { error: "Failed to create canvas" },
-      { status: 500 },
-    );
-  }
-}
-
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -159,33 +90,15 @@ export async function DELETE(
   try {
     const { id: canvasId } = await params;
 
-    // Get the current user session using better-auth
-    const session = await auth.api.getSession({
-      headers: request.headers,
+    const user = await requireApiAuth();
+    if (user instanceof NextResponse) return user;
+
+    const deleted = await db.canvas.deleteMany({
+      where: { id: canvasId, userId: user.id },
     });
-
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    // Find canvas to verify ownership
-    const canvas = await db.canvas.findFirst({
-      where: {
-        id: canvasId,
-        userId: session.user.id,
-      },
-    });
-
-    if (!canvas) {
+    if (deleted.count === 0) {
       return NextResponse.json({ error: "Canvas not found" }, { status: 404 });
     }
-
-    // Delete the canvas
-    await db.canvas.delete({
-      where: {
-        id: canvasId,
-      },
-    });
 
     return NextResponse.json({ message: "Canvas deleted successfully" });
   } catch (error) {

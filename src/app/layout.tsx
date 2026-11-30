@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Inter } from "next/font/google";
 import "./globals.css";
-import { Toaster } from "@/components/ui/sonner";
+import { Toaster } from "@/common/ui/sonner";
 import { Providers } from "./providers";
 import { Analytics } from "@vercel/analytics/react";
-import { SEO_CONFIG } from "@/config/seo";
-import { BRANDING_CONFIG } from "@/config/branding";
-import { CODEBLOCK_CONFIG } from "@/config/codeblock";
+import { SEO_CONFIG } from "@/common/config/seo";
+import { BRANDING_CONFIG } from "@/common/config/branding";
+import { CODEBLOCK_CONFIG } from "@/common/config/code-theme";
 
 const inter = Inter({
   variable: "--font-inter",

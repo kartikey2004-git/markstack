@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { requireAuth } from "@/lib/auth-utils";
-import { inspectInvite } from "@/lib/blog-invites";
-import { AcceptInviteButton } from "@/components/blog/accept-invite-button";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { requireAuth } from "@/modules/auth/session";
+import { inspectInvite } from "@/modules/blogs/invites";
+import { AcceptInviteButton } from "@/modules/blogs/components/accept-invite-button";
+import { Button } from "@/common/ui/button";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/common/ui/card";
 
 const REASON_TEXT: Record<string, { title: string; body: string }> = {
   not_found: {

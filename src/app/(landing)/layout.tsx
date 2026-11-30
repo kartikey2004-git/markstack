@@ -1,9 +1,8 @@
 import type { ReactNode } from "react";
-import { AnnouncementBanner } from "@/components/layout/announcement-banner";
-import { TopBar } from "@/components/layout/top-bar";
-import { Footer } from "@/components/layout/footer";
+import { AnnouncementBanner } from "@/common/components/announcement-banner";
+import { TopBar } from "@/modules/landing/components/top-bar";
+import { Footer } from "@/modules/landing/components/footer";
 
-// Landing page: the same top bar as the app, plus the footer. No sidebar.
 export default function LandingLayout({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col bg-background">

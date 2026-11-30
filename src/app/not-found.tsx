@@ -1,5 +1,5 @@
 import { FileQuestion } from "lucide-react";
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState } from "@/common/components/empty-state";
 
 export default function NotFound() {
   return (

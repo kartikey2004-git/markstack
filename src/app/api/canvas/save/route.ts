@@ -1,49 +1,42 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
-import db from "@/lib/database";
+import { requireApiAuth } from "@/modules/auth/session";
+import db from "@/common/server/database";
+import type { Prisma } from "@prisma/client";
+import { parseJsonBody, rateLimited } from "@/common/server/request-guards";
+import { checkRateLimit } from "@/common/server/rate-limit";
+import { CANVAS_MAX_BYTES, saveCanvasSchema } from "@/modules/canvas/validation";
 
 export async function POST(request: NextRequest) {
   try {
-    const { canvasId, data, title } = await request.json();
+    const user = await requireApiAuth();
+    if (user instanceof NextResponse) return user;
 
-    if (!canvasId || !data) {
-      return NextResponse.json(
-        { error: "Missing required fields" },
-        { status: 400 },
-      );
-    }
+    const limit = checkRateLimit({ key: `canvas-save:${user.id}`, limit: 120, windowMs: 60_000 });
+    if (!limit.allowed) return rateLimited(limit.retryAfterSeconds);
 
-    // Get the current user session using better-auth
-    const session = await auth.api.getSession({
-      headers: request.headers,
-    });
+    const parsed = await parseJsonBody(request, saveCanvasSchema, { maxBytes: CANVAS_MAX_BYTES });
+    if (!parsed.ok) return parsed.response;
+    const { canvasId, data, title } = parsed.data;
 
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    // Update the canvas with new data
-    const canvas = await db.canvas.update({
-      where: {
-        id: canvasId,
-        userId: session.user.id, // Ensure user owns the canvas
-      },
+    const result = await db.canvas.updateMany({
+      where: { id: canvasId, userId: user.id },
       data: {
-        data: data,
-        // The title is optional: only change it when the client sends one.
-        ...(typeof title === "string" && title.trim()
-          ? { title: title.trim().slice(0, 120) }
-          : {}),
+        data: data as Prisma.InputJsonValue,
+        ...(title ? { title } : {}),
         updatedAt: new Date(),
       },
     });
+    if (result.count === 0) {
+      return NextResponse.json({ error: "Canvas not found" }, { status: 404 });
+    }
 
+    const canvas = await db.canvas.findFirst({
+      where: { id: canvasId, userId: user.id },
+      select: { id: true, title: true, updatedAt: true },
+    });
     return NextResponse.json({ success: true, canvas });
   } catch (error) {
     console.error("Canvas save error:", error);
-    return NextResponse.json(
-      { error: "Failed to save canvas" },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: "Failed to save canvas" }, { status: 500 });
   }
 }

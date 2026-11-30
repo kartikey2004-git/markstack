@@ -1,13 +1,15 @@
-import { resolveUniqueSlug } from "@/lib/blog-slug";
+import { withSlugRetry } from "@/modules/blogs/slug";
 import { NextRequest, NextResponse } from "next/server";
-import { requireApiAuth } from "@/lib/auth-utils";
-import db from "@/lib/database";
-import { serializeMDX } from "@/lib/markdown/mdx-renderer";
-import { calculateReadTime } from "@/lib/markdown/read-time";
-import { getErrorCode } from "@/lib/server/error-utils";
-import { revalidatePublicBlogCache } from "@/lib/revalidate-public-site";
-import { canEditRole, getBlogRole } from "@/lib/blog-access";
-import { recordBlogEvent } from "@/lib/blog-events";
+import { requireApiAuth } from "@/modules/auth/session";
+import db from "@/common/server/database";
+import { serializeMDX } from "@/modules/markdown/serialize-mdx";
+import { calculateReadTime } from "@/modules/markdown/read-time";
+import { getErrorCode } from "@/common/server/error-code";
+import { revalidatePublicBlogCache } from "@/modules/blogs/revalidate-public-site";
+import { canEditRole, getBlogRole } from "@/modules/blogs/access";
+import { parseJsonBody, rateLimited } from "@/common/server/request-guards";
+import { checkRateLimit } from "@/common/server/rate-limit";
+import { updateBlogSchema } from "@/modules/blogs/validation";
 import type { Prisma } from "@prisma/client";
 
 export async function GET(
@@ -60,35 +62,60 @@ export async function PATCH(
       return NextResponse.json({ error: "Blog not found" }, { status: 404 });
     }
 
-    const body = await request.json();
-    const { title, content, slug, description, status } = body;
+    const limit = checkRateLimit({ key: `blog-update:${user.id}`, limit: 120, windowMs: 60_000 });
+    if (!limit.allowed) return rateLimited(limit.retryAfterSeconds);
+
+    const parsed = await parseJsonBody(request, updateBlogSchema, { maxBytes: 4_500_000 });
+    if (!parsed.ok) return parsed.response;
+    const { title, content, slug, description, status, expectedUpdatedAt } = parsed.data;
+
+    const previous = await db.blog.findUnique({
+      where: { id },
+      select: { status: true, slug: true, updatedAt: true },
+    });
+    if (!previous) {
+      return NextResponse.json({ error: "Blog not found" }, { status: 404 });
+    }
+
+    if (expectedUpdatedAt && new Date(expectedUpdatedAt).getTime() !== previous.updatedAt.getTime()) {
+      return conflict(previous.updatedAt);
+    }
 
     const updateData: Prisma.BlogUpdateManyMutationInput = {};
     if (title !== undefined) updateData.title = title;
     if (content !== undefined) {
-      const normalizedContent = String(content).trim();
+      const normalizedContent = content.trim();
       updateData.content = normalizedContent;
       updateData.htmlContent = (await serializeMDX(
         normalizedContent,
       )) as Prisma.InputJsonValue;
       updateData.readTime = calculateReadTime(normalizedContent);
     }
-    if (typeof slug === "string" && slug) updateData.slug = await resolveUniqueSlug(slug, id);
     if (description !== undefined) updateData.description = description || null;
     if (status !== undefined) updateData.status = status;
 
-    const previous = await db.blog.findUnique({
-      where: { id },
-      select: { status: true },
-    });
+    const keepSlug = previous.status === "published" && status !== "draft";
+    const slugBase = slug && !keepSlug ? slug : null;
 
-    const updateResult = await db.blog.updateMany({
-      where: { id },
-      data: updateData,
-    });
+    const applyUpdate = (nextSlug: string | null) =>
+      db.blog.updateMany({
+        where: {
+          id,
+          ...(expectedUpdatedAt ? { updatedAt: previous.updatedAt } : {}),
+        },
+        data: nextSlug ? { ...updateData, slug: nextSlug } : updateData,
+      });
+
+    const updateResult = slugBase
+      ? await withSlugRetry(slugBase, id, applyUpdate)
+      : await applyUpdate(null);
 
     if (updateResult.count === 0) {
-      return NextResponse.json({ error: "Blog not found" }, { status: 404 });
+      const stillThere = await db.blog.findUnique({ where: { id }, select: { updatedAt: true } });
+      if (!stillThere) {
+        return NextResponse.json({ error: "Blog not found" }, { status: 404 });
+      }
+      return conflict(stillThere.updatedAt);
     }
 
     const blog = await db.blog.findUnique({ where: { id } });
@@ -97,27 +124,8 @@ export async function PATCH(
       return NextResponse.json({ error: "Blog not found" }, { status: 404 });
     }
 
-    // Publish history: status changes first, then general edits.
-    if (status !== undefined && previous && previous.status !== blog.status) {
-      await recordBlogEvent(
-        id,
-        user.id,
-        blog.status === "published" ? "published" : "unpublished",
-      );
-    }
-    if (
-      title !== undefined ||
-      content !== undefined ||
-      slug !== undefined ||
-      description !== undefined
-    ) {
-      await recordBlogEvent(id, user.id, "updated");
-    }
-
-    // Only published posts appear on the public site, so skip the external
-    // revalidate calls for draft-only edits.
-    if (previous?.status === "published" || blog.status === "published") {
-      await revalidatePublicBlogCache();
+    if (previous.status === "published" || blog.status === "published") {
+      revalidatePublicBlogCache();
     }
 
     return NextResponse.json(blog);
@@ -144,6 +152,17 @@ export async function PATCH(
   }
 }
 
+function conflict(currentUpdatedAt: Date) {
+  return NextResponse.json(
+    {
+      error: "This post was changed by someone else since you opened it.",
+      code: "conflict",
+      currentUpdatedAt,
+    },
+    { status: 409 },
+  );
+}
+
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -156,7 +175,6 @@ export async function DELETE(
       return user;
     }
 
-    // Only the owner can delete a blog; collaborators cannot.
     const deleteResult = await db.blog.deleteMany({
       where: {
         id,
@@ -168,7 +186,7 @@ export async function DELETE(
       return NextResponse.json({ error: "Blog not found" }, { status: 404 });
     }
 
-    await revalidatePublicBlogCache();
+    revalidatePublicBlogCache();
 
     return NextResponse.json(
       { message: "Blog deleted successfully" },

@@ -1,6 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
-import { structureMarkdown } from "@/lib/ai/structureMarkdown";
-import { requireApiAuth } from "@/lib/auth-utils";
+import { z } from "zod";
+import { structureMarkdown } from "@/modules/ai/structure-markdown";
+import { requireApiAuth } from "@/modules/auth/session";
+import { parseJsonBody, rateLimited } from "@/common/server/request-guards";
+import { checkRateLimit } from "@/common/server/rate-limit";
+import { AIOutputIncompleteError } from "@/modules/ai/gemini-service";
+
+const STRUCTURE_MAX_CHARS = 60_000;
+const STRUCTURE_LIMIT_PER_HOUR = 30;
+
+const bodySchema = z.object({
+  markdown: z
+    .string()
+    .refine((value) => value.trim().length > 0, "Markdown content is required")
+    .refine(
+      (value) => value.length <= STRUCTURE_MAX_CHARS,
+      `Markdown is too long to restructure (max ${STRUCTURE_MAX_CHARS.toLocaleString("en-US")} characters)`,
+    ),
+});
 
 export async function POST(request: NextRequest) {
   try {
@@ -9,24 +26,17 @@ export async function POST(request: NextRequest) {
       return user;
     }
 
-    const body = await request.json();
-    const { markdown } = body;
+    const limit = checkRateLimit({
+      key: `structure:${user.id}`,
+      limit: STRUCTURE_LIMIT_PER_HOUR,
+      windowMs: 60 * 60_000,
+    });
+    if (!limit.allowed) return rateLimited(limit.retryAfterSeconds);
 
-    if (!markdown || typeof markdown !== "string") {
-      return NextResponse.json(
-        { error: "Markdown content is required" },
-        { status: 400 },
-      );
-    }
+    const parsed = await parseJsonBody(request, bodySchema, { maxBytes: 500_000 });
+    if (!parsed.ok) return parsed.response;
 
-    if (markdown.trim().length === 0) {
-      return NextResponse.json(
-        { error: "Markdown content cannot be empty" },
-        { status: 400 },
-      );
-    }
-
-    const structuredMarkdown = await structureMarkdown(markdown);
+    const structuredMarkdown = await structureMarkdown(parsed.data.markdown);
 
     return NextResponse.json({
       markdown: structuredMarkdown,
@@ -34,23 +44,12 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("Error structuring markdown:", error);
 
-    // Handle Google AI specific errors
-    let errorMessage = "Failed to structure markdown. Please try again.";
-
-    if (error instanceof Error) {
-      if (error.message.includes("GOOGLE_GENERATIVE_AI_API_KEY")) {
-        errorMessage =
-          "Google AI API key is not configured. Please set GOOGLE_GENERATIVE_AI_API_KEY environment variable.";
-      } else if (
-        error.message.includes("quota") ||
-        error.message.includes("rate limit")
-      ) {
-        errorMessage = "Google AI quota exceeded. Please try again later.";
-      } else {
-        errorMessage = error.message;
-      }
+    if (error instanceof AIOutputIncompleteError) {
+      return NextResponse.json({ error: error.message }, { status: 422 });
     }
-
-    return NextResponse.json({ error: errorMessage }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to structure markdown. Please try again." },
+      { status: 500 },
+    );
   }
 }

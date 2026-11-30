@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { SEO_CONFIG } from "@/config/seo";
+import { SEO_CONFIG } from "@/common/config/seo";
 
 export default function robots(): MetadataRoute.Robots {
   if (!SEO_CONFIG.indexable) {
@@ -9,6 +9,10 @@ export default function robots(): MetadataRoute.Robots {
   }
 
   return {
-    rules: { userAgent: "*", allow: "/" },
+    rules: {
+      userAgent: "*",
+      allow: "/",
+      disallow: ["/api/", "/editor", "/canvas", "/canvases", "/invite/"],
+    },
   };
 }
