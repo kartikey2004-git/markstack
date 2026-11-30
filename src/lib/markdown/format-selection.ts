@@ -183,21 +183,49 @@ function removeFormatting(
   ]);
 }
 
+// Block-level syntax only works at the start of a line. Inserting it after text
+// ("hi" + code fence) would produce broken markdown, so start a new line first.
+const BLOCK_FORMATS: FormatType[] = [
+  "h1",
+  "h2",
+  "h3",
+  "quote",
+  "bullet",
+  "numbered",
+  "codeblock",
+  "mermaid",
+  "divider",
+];
+
+function leadingBreak(
+  editor: EditorInstance,
+  selection: EditorSelection,
+  formatType: FormatType,
+): string {
+  if (!BLOCK_FORMATS.includes(formatType)) return "";
+  const model = editor.getModel();
+  if (!model) return "";
+  const start = selection.getStartPosition();
+  const beforeOnLine = model.getLineContent(start.lineNumber).slice(0, start.column - 1);
+  return beforeOnLine.trim() === "" ? "" : String.fromCharCode(10);
+}
+
 function applyFormatting(
   editor: EditorInstance,
   selection: EditorSelection,
   formatType: FormatType,
   config: FormatConfig,
 ): void {
+  const lead = leadingBreak(editor, selection, formatType);
   if (selection.isEmpty()) {
     // No selection - insert at cursor position
-    insertAtCursor(editor, selection, config);
+    insertAtCursor(editor, selection, config, lead);
   } else {
     // Has selection - wrap or prefix lines
     if (config.multiline) {
       applyMultiLineFormatting(editor, selection, config, formatType);
     } else {
-      applySingleFormatting(editor, selection, config);
+      applySingleFormatting(editor, selection, config, lead);
     }
   }
 }
@@ -206,22 +234,26 @@ function insertAtCursor(
   editor: EditorInstance,
   selection: EditorSelection,
   config: FormatConfig,
+  lead = "",
 ): void {
+  const model = editor.getModel();
+  if (!model) return;
   const position = selection.getPosition();
+  const startOffset = model.getOffsetAt(position);
   let text = "";
+  // Where the cursor should end up, relative to the start of the inserted text.
+  let cursorOffset: number;
 
   if (config.linePrefix) {
-    text = config.linePrefix;
+    text = lead + config.linePrefix;
+    cursorOffset = text.length;
   } else if (config.prefix && config.suffix) {
-    text = config.prefix + config.suffix;
-    // Position cursor in the middle
-    const newPosition = {
-      lineNumber: position.lineNumber,
-      column: position.column + config.prefix.length,
-    };
-    editor.setPosition(newPosition);
+    text = lead + config.prefix + config.suffix;
+    // Put the cursor between prefix and suffix, ready to type.
+    cursorOffset = lead.length + config.prefix.length;
   } else {
-    text = config.prefix || "";
+    text = lead + (config.prefix || "");
+    cursorOffset = text.length;
   }
 
   editor.executeEdits("", [
@@ -236,12 +268,18 @@ function insertAtCursor(
       forceMoveMarkers: true,
     },
   ]);
+  // Monaco rewrites inserted line breaks to the model's own EOL (two characters on
+  // CRLF documents), so count the text before the cursor the same way.
+  const eol = model.getEOL();
+  const beforeCursor = text.slice(0, cursorOffset).split(String.fromCharCode(10)).join(eol);
+  editor.setPosition(model.getPositionAt(startOffset + beforeCursor.length));
 }
 
 function applySingleFormatting(
   editor: EditorInstance,
   selection: EditorSelection,
   config: FormatConfig,
+  lead = "",
 ): void {
   const model = editor.getModel();
   if (!model) {
@@ -249,7 +287,7 @@ function applySingleFormatting(
   }
 
   const selectedText = model.getValueInRange(selection);
-  const newText = config.prefix + selectedText + (config.suffix || "");
+  const newText = lead + (config.prefix ?? "") + selectedText + (config.suffix || "");
 
   editor.executeEdits("", [
     {

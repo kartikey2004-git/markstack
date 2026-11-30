@@ -1,3 +1,4 @@
+import { resolveUniqueSlug } from "@/lib/blog-slug";
 import { NextRequest, NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/auth-utils";
 import db from "@/lib/database";
@@ -5,6 +6,8 @@ import { serializeMDX } from "@/lib/markdown/mdx-renderer";
 import { calculateReadTime } from "@/lib/markdown/read-time";
 import { getErrorCode } from "@/lib/server/error-utils";
 import { revalidatePublicBlogCache } from "@/lib/revalidate-public-site";
+import { canEditRole, getBlogRole } from "@/lib/blog-access";
+import { recordBlogEvent } from "@/lib/blog-events";
 import type { Prisma } from "@prisma/client";
 
 export async function GET(
@@ -19,12 +22,12 @@ export async function GET(
       return user;
     }
 
-    const blog = await db.blog.findFirst({
-      where: {
-        id,
-        authorId: user.id,
-      },
-    });
+    const role = await getBlogRole(id, user.id);
+    if (!role) {
+      return NextResponse.json({ error: "Blog not found" }, { status: 404 });
+    }
+
+    const blog = await db.blog.findUnique({ where: { id } });
 
     if (!blog) {
       return NextResponse.json({ error: "Blog not found" }, { status: 404 });
@@ -52,6 +55,11 @@ export async function PATCH(
       return user;
     }
 
+    const role = await getBlogRole(id, user.id);
+    if (!canEditRole(role)) {
+      return NextResponse.json({ error: "Blog not found" }, { status: 404 });
+    }
+
     const body = await request.json();
     const { title, content, slug, description, status } = body;
 
@@ -65,20 +73,17 @@ export async function PATCH(
       )) as Prisma.InputJsonValue;
       updateData.readTime = calculateReadTime(normalizedContent);
     }
-    if (slug !== undefined) updateData.slug = slug;
+    if (typeof slug === "string" && slug) updateData.slug = await resolveUniqueSlug(slug, id);
     if (description !== undefined) updateData.description = description || null;
     if (status !== undefined) updateData.status = status;
 
-    const previous = await db.blog.findFirst({
-      where: { id, authorId: user.id },
+    const previous = await db.blog.findUnique({
+      where: { id },
       select: { status: true },
     });
 
     const updateResult = await db.blog.updateMany({
-      where: {
-        id,
-        authorId: user.id,
-      },
+      where: { id },
       data: updateData,
     });
 
@@ -86,15 +91,27 @@ export async function PATCH(
       return NextResponse.json({ error: "Blog not found" }, { status: 404 });
     }
 
-    const blog = await db.blog.findFirst({
-      where: {
-        id,
-        authorId: user.id,
-      },
-    });
+    const blog = await db.blog.findUnique({ where: { id } });
 
     if (!blog) {
       return NextResponse.json({ error: "Blog not found" }, { status: 404 });
+    }
+
+    // Publish history: status changes first, then general edits.
+    if (status !== undefined && previous && previous.status !== blog.status) {
+      await recordBlogEvent(
+        id,
+        user.id,
+        blog.status === "published" ? "published" : "unpublished",
+      );
+    }
+    if (
+      title !== undefined ||
+      content !== undefined ||
+      slug !== undefined ||
+      description !== undefined
+    ) {
+      await recordBlogEvent(id, user.id, "updated");
     }
 
     // Only published posts appear on the public site, so skip the external
@@ -139,6 +156,7 @@ export async function DELETE(
       return user;
     }
 
+    // Only the owner can delete a blog; collaborators cannot.
     const deleteResult = await db.blog.deleteMany({
       where: {
         id,

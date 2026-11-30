@@ -185,8 +185,13 @@ export function useMarkdown(initialContent: string = "") {
     return () => {
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+        // The cancelled preview request never ran. Forget the content it was for so a
+        // remount (React Strict Mode) that sets the same content still triggers it.
+        contentRef.current = initialContent;
       }
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return {

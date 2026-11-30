@@ -1,8 +1,8 @@
 import { notFound } from "next/navigation";
 import { requireAuth } from "@/lib/auth-utils";
 import db from "@/lib/database";
+import { getBlogRole } from "@/lib/blog-access";
 import { EditorWrapper } from "@/components/editor/editor-wrapper";
-import { ProtectedPageWrapper } from "@/components/layout/protected-page-wrapper";
 import type { Blog } from "@/types/blog";
 
 export default async function EditorPage({
@@ -13,12 +13,13 @@ export default async function EditorPage({
   const { id } = await params;
   const user = await requireAuth(`/editor/${id}`);
 
-  const blog = await db.blog.findFirst({
-    where: {
-      id,
-      authorId: user.id,
-    },
-  });
+  // Owners edit their posts; collaborators can open shared posts (editors edit, viewers read).
+  const role = await getBlogRole(id, user.id);
+  if (!role) {
+    notFound();
+  }
+
+  const blog = await db.blog.findUnique({ where: { id } });
 
   if (!blog) {
     notFound();
@@ -29,12 +30,5 @@ export default async function EditorPage({
     status: blog.status as "draft" | "published",
   };
 
-  return (
-    <ProtectedPageWrapper
-      title="Edit blog"
-      description="Write and preview your markdown content in real-time"
-    >
-      <EditorWrapper blog={typedBlog} />
-    </ProtectedPageWrapper>
-  );
+  return <EditorWrapper blog={typedBlog} readOnly={role === "viewer"} isOwner={role === "owner"} />;
 }

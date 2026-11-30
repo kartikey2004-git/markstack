@@ -18,6 +18,7 @@ export function MarkdownEditor({
   onEditorReady,
 }: MarkdownEditorProps) {
   const editorRef = useRef<EditorInstance | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   const {
     isOpen,
@@ -71,9 +72,22 @@ export function MarkdownEditor({
 
           const rect = editorDomNode.getBoundingClientRect();
 
+          // The menu is absolutely positioned inside this component's container, so
+          // convert the cursor's viewport position to container coordinates and keep
+          // the 256px-wide menu inside it (flip above the cursor near the bottom).
+          const container = containerRef.current?.getBoundingClientRect();
+          const MENU_WIDTH = 256;
+          const MENU_HEIGHT = 280;
+          const cursorTop = rect.top - (container?.top ?? 0) + coords.top;
+          const cursorLeft = rect.left - (container?.left ?? 0) + coords.left;
+          const maxLeft = Math.max(0, (container?.width ?? Infinity) - MENU_WIDTH - 8);
+          const fitsBelow =
+            !container || cursorTop + coords.height + MENU_HEIGHT <= container.height;
           openMenu(
-            rect.top + coords.top - 20,
-            rect.left + coords.left,
+            fitsBelow
+              ? cursorTop + coords.height + 4
+              : Math.max(0, cursorTop - MENU_HEIGHT - 4),
+            Math.min(cursorLeft, maxLeft),
             model.getOffsetAt({
               lineNumber: position.lineNumber,
               column: slashStart,
@@ -103,16 +117,65 @@ export function MarkdownEditor({
   );
 
   return (
-    <div className="relative h-full">
+    <div ref={containerRef} className="relative h-full">
+      {/* Make the raw editor's scrollbar look like the preview's native thin one: a 6px
+          rounded thumb centered in the track, with small pale arrows. */}
+      <style>{`
+        .monaco-scrollable-element > .scrollbar.vertical > .slider {
+          width: 6px !important;
+          left: 2px !important;
+          border-radius: 3px;
+        }
+        .monaco-scrollable-element > .scrollbar.horizontal > .slider {
+          height: 6px !important;
+          top: 2px !important;
+          border-radius: 3px;
+        }
+        .monaco-scrollable-element > .scrollbar > .scra {
+          color: #dcdcdc !important;
+          font-size: 8px !important;
+        }
+        .monaco-scrollable-element > .scrollbar > .scra:hover {
+          color: #a1a1a1 !important;
+        }
+      `}</style>
       <Editor
         height="100%"
         defaultLanguage="markdown"
         value={value}
         onChange={(value) => onChange(value || "")}
         onMount={handleEditorDidMount}
-        theme="vs"
+        beforeMount={(monaco) => {
+          // Same as the built-in light theme, with the app's #fafafa background.
+          monaco.editor.defineTheme("markstack-light", {
+            base: "vs",
+            inherit: true,
+            rules: [],
+            colors: {
+              "editor.background": "#fafafa",
+              // oklch(0.708 0 0) at 20% / 40% / 60%, the preview scrollbar's thumb color.
+              "scrollbarSlider.background": "#a1a1a133",
+              "scrollbarSlider.hoverBackground": "#a1a1a166",
+              "scrollbarSlider.activeBackground": "#a1a1a199",
+            },
+          });
+        }}
+        theme="markstack-light"
         options={{
           minimap: { enabled: false },
+          // Same scrollbar as the preview pane (the browser's thin scrollbar): 11px wide
+          // with arrow buttons and a pale thumb. Colors come from the theme below.
+          scrollbar: {
+            verticalScrollbarSize: 11,
+            horizontalScrollbarSize: 11,
+            arrowSize: 11,
+            verticalHasArrows: true,
+            horizontalHasArrows: true,
+            useShadows: false,
+          },
+          overviewRulerLanes: 0,
+          overviewRulerBorder: false,
+          hideCursorInOverviewRuler: true,
           wordWrap: "on",
           lineNumbers: "on",
           scrollBeyondLastLine: false,

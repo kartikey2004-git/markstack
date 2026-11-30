@@ -2,7 +2,6 @@
 
 import { MDXRemote } from "next-mdx-remote";
 import { Loader2 } from "lucide-react";
-import "highlight.js/styles/github-dark.css";
 import type { SerializedMdx } from "@/lib/markdown/mdx-renderer";
 import { mdxComponents } from "@/components/shared/mdx-components";
 

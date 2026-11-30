@@ -16,7 +16,10 @@ export interface Blog {
   };
 }
 
-export type BlogSummary = Omit<Blog, "content" | "htmlContent" | "readTime">;
+export type BlogSummary = Omit<Blog, "content" | "htmlContent" | "readTime"> & {
+  // False when the blog is shared with the user.
+  isOwner?: boolean;
+};
 
 export interface BlogMutationPayload {
   title: string;
@@ -31,4 +34,6 @@ export interface BlogDraft {
   description: string;
   content: string;
   savedAt: string;
+  // Owner of the draft, so one account never sees another account's draft on the same browser.
+  userId?: string;
 }

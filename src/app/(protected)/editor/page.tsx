@@ -1,16 +1,8 @@
 import { requireAuth } from "@/lib/auth-utils";
-import { EditorWrapper } from "@/components/editor/editor-wrapper";
-import { ProtectedPageWrapper } from "@/components/layout/protected-page-wrapper";
+import { NewPostEditor } from "@/components/editor/editor-host";
 
 export default async function EditorPage() {
-  await requireAuth("/editor");
+  const user = await requireAuth("/editor");
 
-  return (
-    <ProtectedPageWrapper
-      title="Markdown Editor"
-      description="Write and preview your markdown content in real-time"
-    >
-      <EditorWrapper />
-    </ProtectedPageWrapper>
-  );
+  return <NewPostEditor userId={user.id} />;
 }

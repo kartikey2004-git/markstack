@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState } from "react";
 import {
   Bold,
   Italic,
@@ -12,10 +12,8 @@ import {
   Heading1,
   Heading2,
   Heading3,
-  Sparkles,
-  Loader2,
-  Upload,
   GitBranch,
+  SquareCode,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -29,18 +27,13 @@ import {
 
 export interface ToolbarProps {
   onInsert: (syntax: string) => Promise<void>;
-  onStructureMarkdown?: () => Promise<void>;
-  onFileUpload?: (content: string) => void;
+  /** Disable the buttons when there is no editor to insert into (e.g. preview-only). */
+  disabled?: boolean;
 }
 
-export function Toolbar({
-  onInsert,
-  onStructureMarkdown,
-  onFileUpload,
-}: ToolbarProps) {
+// Formatting buttons only. Insert a heading, bold, lists, code, and more.
+export function Toolbar({ onInsert, disabled = false }: ToolbarProps) {
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
-  const [isStructuring, setIsStructuring] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleInsert = async (syntax: string) => {
     setLoadingAction(syntax);
@@ -48,45 +41,6 @@ export function Toolbar({
       await onInsert(syntax);
     } finally {
       setLoadingAction(null);
-    }
-  };
-
-  const handleStructureMarkdown = async () => {
-    if (!onStructureMarkdown) return;
-
-    setIsStructuring(true);
-    try {
-      await onStructureMarkdown();
-    } finally {
-      setIsStructuring(false);
-    }
-  };
-
-  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file || !onFileUpload) return;
-
-    if (file.type !== "text/markdown" && !file.name.endsWith(".md")) {
-      alert("Please select a markdown file (.md)");
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const content = e.target?.result as string;
-      onFileUpload(content);
-    };
-    reader.readAsText(file);
-
-    // Reset input
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
-  };
-
-  const handleUploadClick = () => {
-    if (fileInputRef.current) {
-      fileInputRef.current.click();
     }
   };
 
@@ -100,7 +54,7 @@ export function Toolbar({
     bullet: List,
     numbered: ListOrdered,
     quote: Quote,
-    codeblock: Code,
+    codeblock: SquareCode,
     divider: Minus,
     mermaid: GitBranch,
   };
@@ -113,15 +67,16 @@ export function Toolbar({
 
   return (
     <TooltipProvider>
-      <div className="flex flex-wrap items-center gap-1.5 border-b bg-muted/30 p-2">
+      <div className="flex items-center gap-1">
         {toolbarButtons.map(({ icon: Icon, label, syntax }) => (
           <Tooltip key={syntax}>
             <TooltipTrigger asChild>
               <Button
                 variant="ghost"
                 size="icon-sm"
+                aria-label={label}
                 onClick={() => handleInsert(syntax)}
-                disabled={loadingAction === syntax}
+                disabled={disabled || loadingAction === syntax}
                 className="transition-all duration-200 ease-in-out"
               >
                 <Icon className="h-4 w-4" />
@@ -132,58 +87,6 @@ export function Toolbar({
             </TooltipContent>
           </Tooltip>
         ))}
-
-        <div className="mx-1 h-6 w-px bg-border" />
-
-        {onFileUpload && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleUploadClick}
-                className="h-8 px-2 transition-all duration-200 ease-in-out"
-              >
-                <Upload className="h-4 w-4 mr-1" />
-                <span className="text-xs">Upload</span>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".md,text/markdown"
-                  onChange={handleFileUpload}
-                  className="hidden"
-                />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>
-              <p>Upload Markdown File</p>
-            </TooltipContent>
-          </Tooltip>
-        )}
-
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleStructureMarkdown}
-              disabled={isStructuring || !onStructureMarkdown}
-              className="h-8 px-2 transition-all duration-200 ease-in-out"
-            >
-              {isStructuring ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Sparkles className="h-4 w-4 mr-1" />
-              )}
-              <span className="text-xs">
-                {isStructuring ? "Structuring..." : "Structure"}
-              </span>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            <p>Structure Markdown</p>
-          </TooltipContent>
-        </Tooltip>
       </div>
     </TooltipProvider>
   );
