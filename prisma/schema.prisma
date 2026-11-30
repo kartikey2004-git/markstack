@@ -18,6 +18,8 @@ model User {
   canvases      Canvas[]
   accounts      Account[]
   sessions      Session[]
+  blogMembers   BlogMember[]
+  blogEvents    BlogEvent[]
 
   @@map("user")
 }
@@ -84,6 +86,9 @@ model Blog {
   updatedAt   DateTime  @updatedAt
   author      User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
   tags        BlogTag[]
+  members     BlogMember[]
+  invites     BlogInvite[]
+  events      BlogEvent[]
 
   @@index([slug])
   @@index([authorId])
@@ -119,4 +124,48 @@ model Canvas {
 
   @@index([userId])
   @@index([userId, updatedAt]) // User's recent canvases
+}
+
+// Collaborators on a blog. Owners are the blog's authorId and are not listed here.
+model BlogMember {
+  blogId    String
+  userId    String
+  role      String   @default("editor") // "editor" or "viewer"
+  createdAt DateTime @default(now())
+  blog      Blog     @relation(fields: [blogId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([blogId, userId])
+  @@index([userId])
+}
+
+// Pending or accepted invitations to collaborate on a blog.
+model BlogInvite {
+  id          String    @id @default(cuid())
+  blogId      String
+  email       String
+  role        String    @default("editor")
+  token       String    @unique
+  invitedById String
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  blog        Blog      @relation(fields: [blogId], references: [id], onDelete: Cascade)
+
+  @@index([blogId])
+  @@index([email])
+}
+
+// Publish history: status changes and edits recorded per blog.
+model BlogEvent {
+  id        String   @id @default(cuid())
+  blogId    String
+  actorId   String?
+  action    String   // "created", "published", "unpublished", "updated", "deleted"
+  detail    String?
+  createdAt DateTime @default(now())
+  blog      Blog     @relation(fields: [blogId], references: [id], onDelete: Cascade)
+  actor     User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([blogId, createdAt])
 }
