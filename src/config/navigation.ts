@@ -1,7 +1,13 @@
+import {
+  LayoutGrid,
+  PenLine,
+  type LucideIcon,
+} from "lucide-react";
+
 export interface NavLink {
   title: string;
   url: string;
-  public?: boolean; // Whether this link should be shown in public navbar
+  icon: LucideIcon;
 }
 
 export interface NavGroup {
@@ -11,34 +17,10 @@ export interface NavGroup {
 
 export const NAVIGATION_CONFIG: NavGroup[] = [
   {
-    title: "Productivity",
-    items: [
-      {
-        title: "Home",
-        url: "/",
-        public: true,
-      },
-      {
-        title: "All Blogs",
-        url: "/blogs",
-        public: true,
-      },
-    ],
-  },
-  {
     title: "Workspace",
     items: [
-      {
-        title: "Canvases",
-        url: "/canvases",
-        public: true,
-      },
-      {
-        title: "My Blogs",
-        url: "/dashboard/blogs",
-        public: true,
-      },
+      { title: "Editor", url: "/editor", icon: PenLine },
+      { title: "Canvases", url: "/canvases", icon: LayoutGrid },
     ],
   },
 ];
-

@@ -19,7 +19,6 @@ import {
   Loader2,
   LogOut,
   PenSquare,
-  BookOpen,
   Palette,
 } from "lucide-react";
 
@@ -53,6 +52,12 @@ export function UserMenu() {
   const handleSignOut = async () => {
     try {
       await authClient.signOut();
+      // Local drafts belong to the signed-in account; do not leave them behind on this browser.
+      try {
+        localStorage.removeItem("blog-draft");
+      } catch {
+        // Storage unavailable; nothing to clear.
+      }
       router.push("/auth");
       router.refresh();
     } catch (error) {
@@ -65,14 +70,18 @@ export function UserMenu() {
       ? window.location.pathname + window.location.search
       : "/";
 
-  const redirectToSignIn = () => {
-    router.push(`/auth?callbackUrl=${encodeURIComponent(getCallbackUrl())}`);
+  const buildAuthUrl = (tab: "signin" | "signup") => {
+    const callback = getCallbackUrl();
+    const query = callback && callback !== "/" ? `&callbackUrl=${encodeURIComponent(callback)}` : "";
+    return `/auth?tab=${tab}${query}`;
   };
 
   const redirectToSignUp = () => {
-    router.push(
-      `/auth?tab=signup&callbackUrl=${encodeURIComponent(getCallbackUrl())}`,
-    );
+    // On the landing page there is no real destination, so let the auth page
+    // use its default (the editor) after sign-up.
+    const callback = getCallbackUrl();
+    const query = callback && callback !== "/" ? `&callbackUrl=${encodeURIComponent(callback)}` : "";
+    router.push(`/auth?tab=signup${query}`);
   };
 
   if (isLoading) {
@@ -85,12 +94,16 @@ export function UserMenu() {
 
   if (!user) {
     return (
-      <div className="flex items-center gap-2">
-        <Button variant="outline" size="sm" onClick={redirectToSignIn} className="rounded-none p-2">
-          Sign In
+      <div className="flex items-center gap-1">
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => router.push(buildAuthUrl("signin"))}
+        >
+          Sign in
         </Button>
         <Button size="sm" onClick={redirectToSignUp} className="rounded-none p-2">
-          Sign Up
+          Get started
         </Button>
       </div>
     );
@@ -103,6 +116,7 @@ export function UserMenu() {
           <Button
             variant="ghost"
             size="icon-sm"
+            aria-label="Account menu"
             className="relative rounded-full border border-transparent hover:border-border"
           >
             <Avatar className="h-8 w-8">
@@ -127,16 +141,6 @@ export function UserMenu() {
             </div>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
-
-          <DropdownMenuItem onClick={() => router.push("/dashboard/blogs")}>
-            <BookOpen className="mr-2 h-4 w-4" />
-            <span>My Blogs</span>
-          </DropdownMenuItem>
-
-          <DropdownMenuItem onClick={() => router.push("/blogs")}>
-            <BookOpen className="mr-2 h-4 w-4" />
-            <span>All Blogs</span>
-          </DropdownMenuItem>
 
           <DropdownMenuItem onClick={() => router.push("/canvases")}>
             <Palette className="mr-2 h-4 w-4" />
