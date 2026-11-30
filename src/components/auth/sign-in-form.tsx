@@ -17,15 +17,17 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Loader2 } from "lucide-react";
 import { SignInButton } from "./google-sign-in-button";
+import { PasswordInput } from "./password-input";
+import { getSafeCallbackUrl } from "@/lib/safe-redirect";
 
-export function SignInForm() {
+export function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp?: () => void }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
   const router = useRouter();
   const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get("callbackUrl") || "/";
+  const callbackUrl = getSafeCallbackUrl(searchParams.get("callbackUrl"));
 
   const signIn = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -47,12 +49,16 @@ export function SignInForm() {
             router.refresh();
           },
           onError: (ctx) => {
-            setError(ctx.error.message || "Sign in failed");
+            setError(
+              ctx.error.status === 401 || ctx.error.status === 400
+                ? "Incorrect email or password. Check them and try again, or create an account."
+                : ctx.error.message || "Sign in failed. Please try again.",
+            );
           },
         },
       );
     } catch {
-      setError("An unexpected error occurred");
+      setError("Something went wrong. Check your connection and try again.");
     } finally {
       setIsLoading(false);
     }
@@ -71,14 +77,15 @@ export function SignInForm() {
       <form onSubmit={signIn}>
         <CardContent className="space-y-4 pb-4">
           {error && (
-            <Alert variant="destructive">
+            <Alert variant="destructive" role="alert">
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
           <div className="space-y-2">
-            <Label htmlFor="email">Email</Label>
+            <Label htmlFor="signin-email">Email</Label>
             <Input
-              id="email"
+              id="signin-email"
+              autoComplete="email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -88,10 +95,10 @@ export function SignInForm() {
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="password">Password</Label>
-            <Input
-              id="password"
-              type="password"
+            <Label htmlFor="signin-password">Password</Label>
+            <PasswordInput
+              id="signin-password"
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Enter your password"
@@ -117,6 +124,18 @@ export function SignInForm() {
             </div>
           </div>
           <SignInButton />
+          {onSwitchToSignUp && (
+            <p className="text-center text-sm text-muted-foreground">
+              New to Markstack?{" "}
+              <button
+                type="button"
+                onClick={onSwitchToSignUp}
+                className="font-medium text-foreground underline underline-offset-4 hover:text-primary"
+              >
+                Create an account
+              </button>
+            </p>
+          )}
         </CardFooter>
       </form>
     </Card>
