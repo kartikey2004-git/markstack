@@ -4,7 +4,7 @@ import db from "@/lib/database";
 
 export async function POST(request: NextRequest) {
   try {
-    const { canvasId, data } = await request.json();
+    const { canvasId, data, title } = await request.json();
 
     if (!canvasId || !data) {
       return NextResponse.json(
@@ -30,6 +30,10 @@ export async function POST(request: NextRequest) {
       },
       data: {
         data: data,
+        // The title is optional: only change it when the client sends one.
+        ...(typeof title === "string" && title.trim()
+          ? { title: title.trim().slice(0, 120) }
+          : {}),
         updatedAt: new Date(),
       },
     });

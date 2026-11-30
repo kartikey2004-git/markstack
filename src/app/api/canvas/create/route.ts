@@ -5,7 +5,7 @@ import { nanoid } from "nanoid";
 
 export async function POST(request: NextRequest) {
   try {
-    const { title } = await request.json();
+    const { title, data } = await request.json();
 
     // Get the current user session using better-auth
     const session = await auth.api.getSession({
@@ -24,8 +24,13 @@ export async function POST(request: NextRequest) {
     const canvas = await db.canvas.create({
       data: {
         id: canvasId,
-        title: title || "Untitled Canvas",
-        data: { elements: [], appState: {}, files: {} },
+        title:
+          (typeof title === "string" ? title.trim().slice(0, 120) : "") ||
+          "Untitled Canvas",
+        data:
+          data && typeof data === "object"
+            ? data
+            : { elements: [], appState: {}, files: {} },
         userId: session.user.id,
       },
     });

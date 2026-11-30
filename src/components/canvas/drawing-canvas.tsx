@@ -63,7 +63,7 @@ export default function DrawingCanvas({
         collaborators: Array.isArray(stored.collaborators)
           ? stored.collaborators
           : [],
-        viewBackgroundColor: pick("viewBackgroundColor", "#ffffff"),
+        viewBackgroundColor: pick("viewBackgroundColor", "#fafafa"),
         currentItemStrokeColor: pick("currentItemStrokeColor", "#1e1e1e"),
         currentItemBackgroundColor: pick(
           "currentItemBackgroundColor",

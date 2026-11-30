@@ -19,7 +19,7 @@ function sanitizeCanvasData(data: StoredCanvasData | null | undefined) {
       collaborators: Array.isArray(data.appState?.collaborators)
         ? data.appState.collaborators
         : [],
-      viewBackgroundColor: data.appState?.viewBackgroundColor || "#ffffff",
+      viewBackgroundColor: data.appState?.viewBackgroundColor || "#fafafa",
       currentItemStrokeColor:
         data.appState?.currentItemStrokeColor || "#1e1e1e",
       currentItemBackgroundColor:
@@ -115,7 +115,7 @@ export async function POST(
           elements: [],
           appState: {
             collaborators: [],
-            viewBackgroundColor: "#ffffff",
+            viewBackgroundColor: "#fafafa",
             currentItemStrokeColor: "#1e1e1e",
             currentItemBackgroundColor: "transparent",
             currentItemFillStyle: "solid",
