@@ -26,7 +26,7 @@ export function EmptyState({
   className,
 }: EmptyStateProps) {
   return (
-    <Card className={cn("border-dashed border-border/80 bg-card/60", className)}>
+    <Card className={cn("bg-card/60 border-none", className)}>
       <CardContent className="flex flex-col items-center gap-2 py-14 text-center">
         {Icon && (
           <div className="mb-2 flex size-12 items-center justify-center rounded-full bg-muted">
