@@ -42,7 +42,12 @@ import { notifyBlogsChanged } from "@/modules/blogs/change-events";
 import { ApiError, jsonRequestInit, requestJson, requestOk } from "@/common/utils/http-client";
 import type { Blog, BlogDraft } from "@/modules/blogs/types";
 import type { EditorInstance } from "@/modules/editor/types";
-import { MarkdownPreview } from "./markdown-preview";
+import dynamic from "next/dynamic";
+
+const MarkdownPreview = dynamic(
+  () => import("./markdown-preview").then((module) => module.MarkdownPreview),
+  { ssr: false },
+);
 
 interface EditorWorkspaceProps {
   blog?: Blog;
@@ -106,6 +111,7 @@ export function EditorWorkspace({ blog, userId, readOnly = false, isOwner = !blo
   const editorRef = useRef<EditorInstance | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const creatingRef = useRef(false);
+  const sidebarEntry = useRef(blog ? { title: blog.title, status: blog.status } : null);
   const isMobile = useIsMobile();
 
   const [blogId, setBlogId] = useState<string | undefined>(blog?.id);
@@ -136,8 +142,6 @@ export function EditorWorkspace({ blog, userId, readOnly = false, isOwner = !blo
   const {
     content,
     setContent,
-    serializedContent,
-    isLoading,
     insertSyntax,
     handleImageUpload,
     setEditorRef,
@@ -181,6 +185,12 @@ export function EditorWorkspace({ blog, userId, readOnly = false, isOwner = !blo
   const suggestedTitle = deriveTitle(content);
   const effectiveTitle = title.trim() || suggestedTitle;
   const canSave = !readOnly && !isSaving && effectiveTitle.length > 0 && content.trim().length > 0;
+
+  const updateSidebarEntry = useCallback((savedTitle: string, savedStatus: Blog["status"]) => {
+    if (sidebarEntry.current?.title === savedTitle && sidebarEntry.current.status === savedStatus) return;
+    sidebarEntry.current = { title: savedTitle, status: savedStatus };
+    notifyBlogsChanged();
+  }, []);
 
   useEffect(() => {
     if (!isDirty) return;
@@ -227,11 +237,11 @@ export function EditorWorkspace({ blog, userId, readOnly = false, isOwner = !blo
       setSavedSnapshot(snapshotOf(title, description, content));
       setSavedAt(new Date());
       setAutosaveState("saved");
-      notifyBlogsChanged();
+      updateSidebarEntry(effectiveTitle, result.status as Blog["status"]);
 
       if (!blogId) showPostUrl(result.id);
     },
-    [content, description, title, effectiveTitle, blogId, saveBlog, version, conflict],
+    [content, description, title, effectiveTitle, blogId, saveBlog, version, conflict, updateSidebarEntry],
   );
 
   useEffect(() => {
@@ -256,12 +266,12 @@ export function EditorWorkspace({ blog, userId, readOnly = false, isOwner = !blo
       setSavedSnapshot(snapshot);
       setSavedAt(new Date());
       setAutosaveState("saved");
-      notifyBlogsChanged();
+      updateSidebarEntry(effectiveTitle, "draft");
       showPostUrl(result.id);
     }, AUTOSAVE_DELAY_MS);
 
     return () => clearTimeout(timer);
-  }, [readOnly, blogId, content, effectiveTitle, pendingDraft, title, description, saveBlog]);
+  }, [readOnly, blogId, content, effectiveTitle, pendingDraft, title, description, saveBlog, updateSidebarEntry]);
 
   useEffect(() => {
     if (!isDirty || readOnly || !blogId || status !== "draft" || conflict) return;
@@ -287,7 +297,7 @@ export function EditorWorkspace({ blog, userId, readOnly = false, isOwner = !blo
         setSavedSnapshot(snapshot);
         setSavedAt(new Date());
         setAutosaveState("saved");
-        notifyBlogsChanged();
+        updateSidebarEntry(effectiveTitle, "draft");
       } catch (error) {
         if (error instanceof ApiError && error.status === 409 && error.code === "conflict") {
           setConflict(true);
@@ -301,7 +311,7 @@ export function EditorWorkspace({ blog, userId, readOnly = false, isOwner = !blo
     }, AUTOSAVE_DELAY_MS);
 
     return () => clearTimeout(timer);
-  }, [isDirty, readOnly, blogId, status, title, effectiveTitle, description, content, version, conflict]);
+  }, [isDirty, readOnly, blogId, status, title, effectiveTitle, description, content, version, conflict, updateSidebarEntry]);
 
   const resolveConflict = async (choice: "latest" | "mine") => {
     if (!blogId || resolvingConflict) return;
@@ -311,6 +321,8 @@ export function EditorWorkspace({ blog, userId, readOnly = false, isOwner = !blo
         fallback: "Could not load the latest version",
       });
       setVersion(new Date(latest.updatedAt).toISOString());
+      updateSidebarEntry(latest.title, latest.status);
+
       if (choice === "latest") {
         setTitle(latest.title);
         setDescription(latest.description ?? "");
@@ -318,8 +330,8 @@ export function EditorWorkspace({ blog, userId, readOnly = false, isOwner = !blo
         setStatus(latest.status);
         setSlug(latest.slug);
         setSavedSnapshot(snapshotOf(latest.title, latest.description ?? "", latest.content ?? ""));
-        notifyBlogsChanged();
       }
+
       setConflict(false);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not resolve the conflict");
@@ -496,7 +508,7 @@ export function EditorWorkspace({ blog, userId, readOnly = false, isOwner = !blo
                   </ResizablePanel>
                   <ResizableHandle withHandle className="bg-border/70" />
                   <ResizablePanel defaultSize={50} minSize={30}>
-                    <PreviewPane serializedContent={serializedContent} isLoading={isLoading} />
+                    <PreviewPane content={content} />
                   </ResizablePanel>
                 </ResizablePanelGroup>
               ) : showEditor ? (
@@ -508,7 +520,7 @@ export function EditorWorkspace({ blog, userId, readOnly = false, isOwner = !blo
                   handleEditorReady={handleEditorReady}
                 />
               ) : (
-                <PreviewPane serializedContent={serializedContent} isLoading={isLoading} />
+                <PreviewPane content={content} />
               )}
             </div>
           </section>
@@ -786,16 +798,10 @@ function EditorPane({
   );
 }
 
-function PreviewPane({
-  serializedContent,
-  isLoading,
-}: {
-  serializedContent: Parameters<typeof MarkdownPreview>[0]["content"];
-  isLoading: boolean;
-}) {
+function PreviewPane({ content }: { content: string }) {
   return (
     <div className="h-full overflow-auto bg-background font-sans">
-      <MarkdownPreview content={serializedContent} isLoading={isLoading} />
+      <MarkdownPreview content={content} />
     </div>
   );
 }

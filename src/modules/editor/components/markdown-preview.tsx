@@ -1,28 +1,37 @@
 "use client";
 
-import { MDXRemote } from "next-mdx-remote";
-import { Loader2 } from "lucide-react";
-import type { SerializedMdx } from "@/modules/markdown/serialize-mdx";
+import { memo, useDeferredValue } from "react";
+import Markdown, { type Components } from "react-markdown";
+import remarkGfm from "remark-gfm";
+import rehypeHighlight from "rehype-highlight";
+import rehypeSlug from "rehype-slug";
 import { mdxComponents } from "@/modules/markdown/mdx-components";
+import { preprocessMarkdown } from "@/modules/markdown/preprocess-markdown";
+import { isSafeUrl } from "@/modules/markdown/rehype-safe-urls";
 
-export interface MarkdownPreviewProps {
-  content: SerializedMdx | null;
-  isLoading?: boolean;
-}
+const components: Components = {
+  code: ({ className, children }) => <mdxComponents.code className={className}>{children}</mdxComponents.code>,
+  pre: ({ children }) => <mdxComponents.pre>{children}</mdxComponents.pre>,
+};
 
-export function MarkdownPreview({ content, isLoading }: MarkdownPreviewProps) {
-  if (isLoading) {
-    return (
-      <div className="flex h-full items-center justify-center p-6">
-        <div className="flex flex-col items-center gap-3">
-          <Loader2 className="size-6 animate-spin text-muted-foreground" />
-          <p className="text-sm text-muted-foreground">Rendering preview...</p>
-        </div>
-      </div>
-    );
-  }
+const PreviewMarkup = memo(function PreviewMarkup({ content }: { content: string }) {
+  return (
+    <Markdown
+      skipHtml
+      remarkPlugins={[remarkGfm]}
+      rehypePlugins={[rehypeSlug, rehypeHighlight]}
+      urlTransform={(url, key) => isSafeUrl(url, key === "src" ? "img" : "a") ? url : undefined}
+      components={components}
+    >
+      {preprocessMarkdown(content)}
+    </Markdown>
+  );
+});
 
-  if (!content) {
+export function MarkdownPreview({ content }: { content: string }) {
+  const previewContent = useDeferredValue(content);
+
+  if (!previewContent.trim()) {
     return (
       <div className="flex h-full items-center justify-center p-6">
         <div className="text-center max-w-md">
@@ -47,7 +56,7 @@ export function MarkdownPreview({ content, isLoading }: MarkdownPreviewProps) {
           prose-pre:rounded-lg prose-pre:bg-muted prose-pre:p-4
           text-[15px] leading-[1.7]"
       >
-        <MDXRemote {...content} components={mdxComponents} />
+        <PreviewMarkup content={previewContent} />
       </div>
     </div>
   );

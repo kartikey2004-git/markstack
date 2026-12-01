@@ -4,24 +4,13 @@ import rehypeSlug from "rehype-slug";
 import rehypeHighlight from "rehype-highlight";
 import { rehypeMermaid } from "./rehype-mermaid";
 import { rehypeSafeUrls } from "./rehype-safe-urls";
+import { preprocessMarkdown } from "./preprocess-markdown";
 
 export type SerializedMdx = {
   compiledSource: string;
   scope: Record<string, unknown>;
   frontmatter: Record<string, unknown>;
 };
-
-function preprocessMarkdown(content: string): string {
-  let processed = content.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-
-  processed = processed.replace(/\n{3,}/g, "\n\n");
-
-  if ((processed.match(/```/g) ?? []).length % 2 !== 0) {
-    processed += "\n```";
-  }
-
-  return processed;
-}
 
 const SERIALIZE_OPTIONS = {
   mdxOptions: {

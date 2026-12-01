@@ -78,6 +78,7 @@ model Blog {
   description String?
   content     String
   htmlContent Json?
+  searchIndex Json?
   coverImage  String?
   status      String    @default("draft")
   readTime    Int?

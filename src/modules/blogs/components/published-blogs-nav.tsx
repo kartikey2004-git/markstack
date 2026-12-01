@@ -20,15 +20,33 @@ export function PublishedBlogsNav() {
   const [blogs, setBlogs] = useState<PublishedBlog[] | null>(null);
 
   useEffect(() => {
+    let pending: AbortController | undefined;
+
     const load = () => {
-      fetch("/api/blogs")
+      pending?.abort();
+
+      const request = new AbortController();
+      pending = request;
+
+      fetch("/api/blogs", { signal: request.signal })
         .then((response) => (response.ok ? response.json() : { blogs: [] }))
-        .then((data: { blogs?: PublishedBlog[] }) => setBlogs(data.blogs ?? []))
-        .catch(() => setBlogs([]));
+        .then((data: { blogs?: PublishedBlog[] }) => {
+          if (!request.signal.aborted) setBlogs(data.blogs ?? []);
+        })
+        .catch(() => {
+          if (!request.signal.aborted) setBlogs([]);
+        });
     };
+
     load();
-    return onBlogsChanged(load);
-  }, [pathname]);
+
+    const unsubscribe = onBlogsChanged(load);
+
+    return () => {
+      pending?.abort();
+      unsubscribe();
+    };
+  }, []);
 
   return (
     <aside className="sticky top-0 hidden h-svh w-52 shrink-0 overflow-y-auto border-r border-border/70 px-3 py-4 xl:block">
@@ -45,6 +63,7 @@ export function PublishedBlogsNav() {
           {blogs.map((blog) => {
             const href = `/editor/${blog.id}`;
             const isActive = pathname === href;
+
             return (
               <li key={blog.id}>
                 <Link

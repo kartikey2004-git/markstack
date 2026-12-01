@@ -10,7 +10,9 @@ import { canEditRole, getBlogRole } from "@/modules/blogs/access";
 import { parseJsonBody, rateLimited } from "@/common/server/request-guards";
 import { checkRateLimit } from "@/common/server/rate-limit";
 import { updateBlogSchema } from "@/modules/blogs/validation";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
+import { blogEditorFields, blogSaveFields } from "@/modules/blogs/blog-projections";
+import { buildSearchDocument } from "@/modules/blogs/search-document";
 
 export async function GET(
   request: NextRequest,
@@ -29,7 +31,7 @@ export async function GET(
       return NextResponse.json({ error: "Blog not found" }, { status: 404 });
     }
 
-    const blog = await db.blog.findUnique({ where: { id } });
+    const blog = await db.blog.findUnique({ where: { id }, select: blogEditorFields });
 
     if (!blog) {
       return NextResponse.json({ error: "Blog not found" }, { status: 404 });
@@ -67,6 +69,7 @@ export async function PATCH(
 
     const parsed = await parseJsonBody(request, updateBlogSchema, { maxBytes: 4_500_000 });
     if (!parsed.ok) return parsed.response;
+
     const { title, content, slug, description, status, expectedUpdatedAt } = parsed.data;
 
     const previous = await db.blog.findUnique({
@@ -82,15 +85,29 @@ export async function PATCH(
     }
 
     const updateData: Prisma.BlogUpdateManyMutationInput = {};
+    const nextStatus = status ?? previous.status;
+
     if (title !== undefined) updateData.title = title;
+
     if (content !== undefined) {
       const normalizedContent = content.trim();
       updateData.content = normalizedContent;
-      updateData.htmlContent = (await serializeMDX(
-        normalizedContent,
-      )) as Prisma.InputJsonValue;
+
+      const compiled = nextStatus === "published" ? await serializeMDX(normalizedContent) : null;
+      updateData.htmlContent = compiled ? (compiled as Prisma.InputJsonValue) : Prisma.DbNull;
+
+      if (nextStatus === "published") updateData.searchIndex = buildSearchDocument(normalizedContent);
       updateData.readTime = calculateReadTime(normalizedContent);
+    } else if (nextStatus === "published" && previous.status !== "published") {
+      const saved = await db.blog.findUnique({ where: { id }, select: { content: true } });
+      if (!saved) return NextResponse.json({ error: "Blog not found" }, { status: 404 });
+
+      const compiled = await serializeMDX(saved.content);
+      updateData.htmlContent = compiled ? (compiled as Prisma.InputJsonValue) : Prisma.DbNull;
+      updateData.searchIndex = buildSearchDocument(saved.content);
     }
+
+    if (previous.status === "published" && nextStatus === "draft") updateData.searchIndex = Prisma.DbNull;
     if (description !== undefined) updateData.description = description || null;
     if (status !== undefined) updateData.status = status;
 
@@ -98,19 +115,17 @@ export async function PATCH(
     const slugBase = slug && !keepSlug ? slug : null;
 
     const applyUpdate = (nextSlug: string | null) =>
-      db.blog.updateMany({
-        where: {
-          id,
-          ...(expectedUpdatedAt ? { updatedAt: previous.updatedAt } : {}),
-        },
+      db.blog.updateManyAndReturn({
+        where: { id, updatedAt: previous.updatedAt },
         data: nextSlug ? { ...updateData, slug: nextSlug } : updateData,
+        select: blogSaveFields,
       });
 
-    const updateResult = slugBase
+    const [blog] = slugBase
       ? await withSlugRetry(slugBase, id, applyUpdate)
       : await applyUpdate(null);
 
-    if (updateResult.count === 0) {
+    if (!blog) {
       const stillThere = await db.blog.findUnique({ where: { id }, select: { updatedAt: true } });
       if (!stillThere) {
         return NextResponse.json({ error: "Blog not found" }, { status: 404 });
@@ -118,14 +133,8 @@ export async function PATCH(
       return conflict(stillThere.updatedAt);
     }
 
-    const blog = await db.blog.findUnique({ where: { id } });
-
-    if (!blog) {
-      return NextResponse.json({ error: "Blog not found" }, { status: 404 });
-    }
-
     if (previous.status === "published" || blog.status === "published") {
-      revalidatePublicBlogCache();
+      revalidatePublicBlogCache([previous.slug, blog.slug]);
     }
 
     return NextResponse.json(blog);
@@ -175,24 +184,23 @@ export async function DELETE(
       return user;
     }
 
-    const deleteResult = await db.blog.deleteMany({
-      where: {
-        id,
-        authorId: user.id,
-      },
+    const deleted = await db.blog.delete({
+      where: { id, authorId: user.id },
+      select: { slug: true, status: true },
     });
 
-    if (deleteResult.count === 0) {
-      return NextResponse.json({ error: "Blog not found" }, { status: 404 });
+    if (deleted.status === "published") {
+      revalidatePublicBlogCache([deleted.slug]);
     }
-
-    revalidatePublicBlogCache();
 
     return NextResponse.json(
       { message: "Blog deleted successfully" },
       { status: 200 },
     );
   } catch (error: unknown) {
+    if (getErrorCode(error) === "P2025") {
+      return NextResponse.json({ error: "Blog not found" }, { status: 404 });
+    }
     console.error("Error deleting blog:", error);
 
     return NextResponse.json(

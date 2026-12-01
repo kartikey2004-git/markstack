@@ -8,7 +8,9 @@ import { parseJsonBody, rateLimited } from "@/common/server/request-guards";
 import { checkRateLimit } from "@/common/server/rate-limit";
 import { createBlogSchema } from "@/modules/blogs/validation";
 import { revalidatePublicBlogCache } from "@/modules/blogs/revalidate-public-site";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
+import { blogSaveFields } from "@/modules/blogs/blog-projections";
+import { buildSearchDocument } from "@/modules/blogs/search-document";
 
 export async function GET() {
   try {
@@ -64,12 +66,12 @@ export async function POST(request: NextRequest) {
 
     const parsed = await parseJsonBody(request, createBlogSchema, { maxBytes: 4_500_000 });
     if (!parsed.ok) return parsed.response;
+
     const { title, content, slug, description, status = "draft" } = parsed.data;
 
     const normalizedContent = content.trim();
-    const htmlContent = (await serializeMDX(
-      normalizedContent,
-    )) as Prisma.InputJsonValue;
+    const htmlContent = status === "published" ? await serializeMDX(normalizedContent) : null;
+    const searchIndex = status === "published" ? buildSearchDocument(normalizedContent) : Prisma.DbNull;
     const readTime = calculateReadTime(normalizedContent);
 
     const blog = await withSlugRetry(slug, undefined, (uniqueSlug) =>
@@ -79,16 +81,18 @@ export async function POST(request: NextRequest) {
           content: normalizedContent,
           slug: uniqueSlug,
           description: description || null,
-          htmlContent,
+          htmlContent: htmlContent ? (htmlContent as Prisma.InputJsonValue) : Prisma.DbNull,
+          searchIndex,
           readTime,
           status,
           authorId: user.id,
         },
+        select: blogSaveFields,
       }),
     );
 
     if (blog.status === "published") {
-      revalidatePublicBlogCache();
+      revalidatePublicBlogCache([blog.slug]);
     }
 
     return NextResponse.json(blog, { status: 201 });
