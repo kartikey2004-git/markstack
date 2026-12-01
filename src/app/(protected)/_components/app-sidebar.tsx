@@ -14,6 +14,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/common/ui/tooltip";
 import { AnnouncementBanner } from "@/common/components/announcement-banner";
 import { PublishedBlogsNav } from "@/modules/blogs/components/published-blogs-nav";
 import { CanvasesNav } from "@/modules/canvas/components/canvases-nav";
+import { useCanvasNavGroup } from "./use-canvas-nav-group";
 import { UserMenu } from "@/modules/auth/components/user-menu";
 import { InviteNotifications } from "@/modules/blogs/components/invite-notifications";
 import { NAVIGATION_CONFIG } from "@/common/config/app-navigation";
@@ -37,6 +38,7 @@ function RailTooltip({ label, children }: { label: string; children: React.React
 
 export function AppSidebar({ children }: AppSidebarProps) {
   const pathname = usePathname();
+  const canvasGroups = useCanvasNavGroup();
 
   return (
     <SidebarProvider style={{ "--sidebar-width": "3.5rem" } as React.CSSProperties}>
@@ -98,7 +100,7 @@ export function AppSidebar({ children }: AppSidebarProps) {
             </SidebarFooter>
           </Sidebar>
 
-          {pathname === "/canvases" || pathname.startsWith("/canvas/") ? <CanvasesNav /> : <PublishedBlogsNav />}
+          {pathname === "/canvases" || pathname.startsWith("/canvas/") ? <CanvasesNav /> : <PublishedBlogsNav extraGroups={canvasGroups} />}
 
           <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 overflow-x-hidden outline-none">{children}</main>
         </div>

@@ -1,8 +1,8 @@
 "use client";
 
-import { useRef, useCallback, useEffect, useMemo, useState } from "react";
+import { useRef, useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
-import { Columns2, Eye, PenLine, Trash2, Users } from "lucide-react";
+import { Columns2, Eye, PanelRightClose, PanelRightOpen, PenLine, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { formatDistanceToNow } from "date-fns";
 import { useMarkdownEditor } from "@/modules/editor/hooks/use-markdown-editor";
@@ -40,6 +40,7 @@ import { calculateReadTime } from "@/modules/markdown/read-time";
 import { deriveTitle } from "@/modules/editor/derive-title";
 import { notifyBlogsChanged } from "@/modules/blogs/change-events";
 import { ApiError, jsonRequestInit, requestJson, requestOk } from "@/common/utils/http-client";
+import { useResizablePanel } from "@/common/hooks/use-resizable-panel";
 import type { Blog, BlogDraft } from "@/modules/blogs/types";
 import type { EditorInstance } from "@/modules/editor/types";
 import dynamic from "next/dynamic";
@@ -113,6 +114,15 @@ export function EditorWorkspace({ blog, userId, readOnly = false, isOwner = !blo
   const creatingRef = useRef(false);
   const sidebarEntry = useRef(blog ? { title: blog.title, status: blog.status } : null);
   const isMobile = useIsMobile();
+  const settingsPanel = useResizablePanel({
+    storageKey: "markstack:settings-panel",
+    defaultWidth: 320,
+    minWidth: 280,
+    maxWidth: 560,
+    side: "right",
+    toggleKey: "ArrowRight",
+    minViewportWidth: 1024,
+  });
 
   const [blogId, setBlogId] = useState<string | undefined>(blog?.id);
   const [status, setStatus] = useState<"draft" | "published">(blog?.status ?? "draft");
@@ -527,171 +537,224 @@ export function EditorWorkspace({ blog, userId, readOnly = false, isOwner = !blo
       </div>
         <aside
           aria-label="Post settings"
-          className="flex max-h-[42svh] shrink-0 flex-col overflow-hidden border-t border-border/70 bg-background lg:max-h-none lg:w-80 lg:border-l lg:border-t-0"
+          style={{ "--panel-width": `${settingsPanel.width}px` } as CSSProperties}
+          className={`relative flex max-h-[42svh] shrink-0 flex-col overflow-hidden border-t border-border/70 bg-background lg:max-h-none lg:border-l lg:border-t-0 motion-reduce:transition-none ${
+            settingsPanel.collapsed ? "lg:w-10" : "lg:w-[var(--panel-width)]"
+          } ${settingsPanel.animate ? "lg:transition-[width] lg:duration-200 lg:ease-out" : ""}`}
         >
-          <div className="flex h-12 shrink-0 items-center border-b border-border/70 px-3">
-              {!isMobile && !readOnly && (
-                <ToggleGroup
-                  type="single"
-                  variant="outline"
-                  size="sm"
-                  value={viewMode}
-                  onValueChange={(value) => {
-                    if (value) setViewMode(value as ViewMode);
-                  }}
-                  aria-label="View"
-                >
-                  <ToggleGroupItem value="edit" aria-label="Editor only">
-                    <PenLine className="size-3.5" />
-                    Editor
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="split" aria-label="Split view">
-                    <Columns2 className="size-3.5" />
-                    Split
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="preview" aria-label="Preview only">
-                    <Eye className="size-3.5" />
-                    Preview
-                  </ToggleGroupItem>
-                </ToggleGroup>
-              )}
-          </div>
-          <div className="border-b border-border/70 px-5 py-4">
-            <h2 className="text-base font-semibold">Post settings</h2>
+          <div
+            className={`absolute inset-y-0 left-0 hidden w-10 justify-center pt-3 transition-opacity duration-150 motion-reduce:transition-none lg:flex ${
+              settingsPanel.collapsed ? "opacity-100 delay-100" : "pointer-events-none opacity-0"
+            }`}
+            aria-hidden={!settingsPanel.collapsed}
+          >
+            <button
+              type="button"
+              onClick={() => settingsPanel.setCollapsed(false)}
+              aria-label="Show post settings"
+              title="Show post settings (Ctrl+→)"
+              tabIndex={settingsPanel.collapsed ? 0 : -1}
+              className="h-fit rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+            >
+              <PanelRightOpen className="size-4" />
+            </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto">
-            <section className="space-y-5 border-b border-border/70 px-5 py-5">
-              <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">General</h3>
+          {!settingsPanel.collapsed && (
+            <div
+              {...settingsPanel.handleProps}
+              aria-label="Resize post settings"
+              className={`absolute inset-y-0 left-0 z-10 hidden w-1.5 cursor-col-resize touch-none transition-colors hover:bg-border focus-visible:bg-border focus-visible:outline-none lg:block ${
+                settingsPanel.isResizing ? "bg-border" : ""
+              }`}
+            />
+          )}
 
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label htmlFor="post-title" className="text-sm font-medium">
-                    Title
-                  </label>
-                  <CharCount
-                    id="title-count"
-                    value={title}
-                    limit={TITLE_SOFT_LIMIT}
-                    label="Title length (search results show about 60 characters)"
-                  />
-                </div>
-                <Input
-                  ref={titleRef}
-                  id="post-title"
-                  placeholder={suggestedTitle || "Untitled"}
-                  aria-describedby="title-count"
-                  value={title}
-                  disabled={readOnly}
-                  onChange={(e) => setTitle(e.target.value)}
-                  className="h-auto border-0 bg-transparent px-0 text-base font-medium shadow-none focus-visible:ring-0"
-                />
-                {blogId && slug && (
-                  <p className="truncate text-xs text-muted-foreground" title={`/${slug}`}>
-                    URL: /{slug}
-                  </p>
-                )}
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label htmlFor="post-description" className="text-sm font-medium">
-                    Description
-                  </label>
-                  <CharCount
-                    id="description-count"
-                    value={description}
-                    limit={DESCRIPTION_SOFT_LIMIT}
-                    label="Description length (search results show about 160 characters)"
-                  />
-                </div>
-                <Textarea
-                  id="post-description"
-                  placeholder="A short summary for search results and cards."
-                  aria-describedby="description-count"
-                  value={description}
-                  disabled={readOnly}
-                  onChange={(e) => setDescription(e.target.value)}
-                  rows={3}
-                  className="min-h-0 resize-none border-0 bg-transparent px-0 text-sm shadow-none focus-visible:ring-0"
-                />
-              </div>
-            </section>
-            <section className="space-y-3 border-b border-border/70 px-5 py-5">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Publishing</h3>
-                <div className="flex items-center gap-1.5">
-                  {!isOwner && <Badge variant="outline">Shared with you</Badge>}
-                  <Badge variant={status === "published" ? "default" : "secondary"}>
-                    {status === "published" ? "Published" : "Draft"}
-                  </Badge>
-                </div>
-              </div>
-              <p
-                role="status"
-                aria-live="polite"
-                className={cn("text-xs", autosaveState === "error" ? "text-destructive" : "text-muted-foreground")}
-              >
-                {statusLine}
-                {" · "}
-                {stats.words} {stats.words === 1 ? "word" : "words"}
-                {stats.minutes > 0 ? ` · ${stats.minutes} min read` : ""}
-              </p>
-              {!readOnly && !canSave && !isSaving && (
-                <p className="text-xs text-muted-foreground">Add some content to save. Your first line is used as the title until you set one.</p>
-              )}
-              {!readOnly && (
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
+          <div
+            className={`flex min-h-0 flex-1 flex-col transition-[opacity,visibility] duration-150 motion-reduce:transition-none lg:absolute lg:inset-y-0 lg:right-0 lg:w-[var(--panel-width)] ${
+              settingsPanel.collapsed ? "lg:invisible lg:opacity-0" : "lg:visible lg:opacity-100 lg:delay-75"
+            }`}
+          >
+            <div className="flex h-12 shrink-0 items-center border-b border-border/70 px-3">
+                {!isMobile && !readOnly && (
+                  <ToggleGroup
+                    type="single"
                     variant="outline"
-                    onClick={() => handleSave()}
-                    disabled={!canSave || !isDirty}
-                    title="Save (Ctrl S)"
+                    size="sm"
+                    value={viewMode}
+                    onValueChange={(value) => {
+                      if (value) setViewMode(value as ViewMode);
+                    }}
+                    aria-label="View"
                   >
-                    {isSaving ? "Saving..." : "Save"}
-                  </Button>
-                  {status === "draft" ? (
-                    <Button size="sm" onClick={() => handleSave("published")} disabled={!canSave}>
-                      Publish
-                    </Button>
-                  ) : (
-                    <Button size="sm" variant="outline" onClick={() => handleSave("draft")} disabled={!canSave}>
-                      Unpublish
-                    </Button>
+                    <ToggleGroupItem value="edit" aria-label="Editor only">
+                      <PenLine className="size-3.5" />
+                      Editor
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="split" aria-label="Split view">
+                      <Columns2 className="size-3.5" />
+                      Split
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="preview" aria-label="Preview only">
+                      <Eye className="size-3.5" />
+                      Preview
+                    </ToggleGroupItem>
+                  </ToggleGroup>
+                )}
+            </div>
+            <div className="flex items-center justify-between border-b border-border/70 px-5 py-4">
+              <h2 className="text-base font-semibold">Post settings</h2>
+              <button
+                type="button"
+                onClick={() => settingsPanel.setCollapsed(true)}
+                aria-label="Hide post settings"
+                title="Hide post settings (Ctrl+→)"
+                className="hidden rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground lg:inline-flex"
+              >
+                <PanelRightClose className="size-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto">
+              <section className="space-y-5 border-b border-border/70 px-5 py-5">
+                <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">General</h3>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label htmlFor="post-title" className="text-sm font-medium">
+                      Title
+                    </label>
+                    <CharCount
+                      id="title-count"
+                      value={title}
+                      limit={TITLE_SOFT_LIMIT}
+                      label="Title length (search results show about 60 characters)"
+                    />
+                  </div>
+                  <Input
+                    ref={titleRef}
+                    id="post-title"
+                    placeholder={suggestedTitle || "Untitled"}
+                    aria-describedby="title-count"
+                    value={title}
+                    disabled={readOnly}
+                    onChange={(e) => setTitle(e.target.value)}
+                    className="h-auto border-0 bg-transparent px-0 text-base font-medium shadow-none focus-visible:ring-0"
+                  />
+                  {blogId && slug && (
+                    <p className="truncate text-xs text-muted-foreground" title={`/${slug}`}>
+                      URL: /{slug}
+                    </p>
                   )}
                 </div>
-              )}
-              <div className="flex gap-2 border-t border-border/70 pt-3">
-                {isOwner && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="flex-1 gap-1.5"
-                    disabled={!blogId}
-                    onClick={() => setActiveDialog("members")}
-                  >
-                    <Users className="size-3.5" />
-                    Members
-                  </Button>
-                )}
-              </div>
-              {isOwner && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="w-full gap-1.5 text-destructive hover:text-destructive"
-                  disabled={!blogId}
-                  onClick={() => setDeleteOpen(true)}
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label htmlFor="post-description" className="text-sm font-medium">
+                      Description
+                    </label>
+                    <CharCount
+                      id="description-count"
+                      value={description}
+                      limit={DESCRIPTION_SOFT_LIMIT}
+                      label="Description length (search results show about 160 characters)"
+                    />
+                  </div>
+                  <Textarea
+                    id="post-description"
+                    placeholder="A short summary for search results and cards."
+                    aria-describedby="description-count"
+                    value={description}
+                    disabled={readOnly}
+                    onChange={(e) => setDescription(e.target.value)}
+                    rows={3}
+                    className="min-h-0 resize-none border-0 bg-transparent px-0 text-sm shadow-none focus-visible:ring-0"
+                  />
+                </div>
+              </section>
+              <section className="space-y-4 px-5 py-5" aria-labelledby="publishing-heading">
+                <div className="flex items-center justify-between">
+                  <h3 id="publishing-heading" className="flex items-center gap-2 text-sm font-medium">
+                    <span
+                      aria-hidden
+                      className={cn("size-2 rounded-full", status === "published" ? "bg-emerald-500" : "bg-muted-foreground/40")}
+                    />
+                    {status === "published" ? "Published" : "Draft"}
+                  </h3>
+                  {!isOwner && <span className="text-xs text-muted-foreground">Shared with you</span>}
+                </div>
+
+                <p
+                  role="status"
+                  aria-live="polite"
+                  className={cn("text-xs leading-relaxed", autosaveState === "error" ? "text-destructive" : "text-muted-foreground")}
                 >
-                  <Trash2 className="size-3.5" />
-                  Delete post
-                </Button>
-              )}
-              {!blogId && (
-                <p className="text-xs text-muted-foreground">Save the post to invite collaborators, or delete it.</p>
-              )}
-            </section>
+                  {statusLine}
+                  {" · "}
+                  {stats.words} {stats.words === 1 ? "word" : "words"}
+                  {stats.minutes > 0 ? ` · ${stats.minutes} min read` : ""}
+                </p>
+
+                {!readOnly && !canSave && !isSaving && (
+                  <p className="text-xs text-muted-foreground">
+                    Add some content to save. Your first line is used as the title until you set one.
+                  </p>
+                )}
+
+                {!readOnly && (
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="flex-1"
+                      onClick={() => handleSave()}
+                      disabled={!canSave || !isDirty}
+                      title="Save (Ctrl S)"
+                    >
+                      {isSaving ? "Saving..." : "Save"}
+                    </Button>
+                    {status === "draft" ? (
+                      <Button size="sm" className="flex-1" onClick={() => handleSave("published")} disabled={!canSave}>
+                        Publish
+                      </Button>
+                    ) : (
+                      <Button size="sm" variant="secondary" className="flex-1" onClick={() => handleSave("draft")} disabled={!canSave}>
+                        Unpublish
+                      </Button>
+                    )}
+                  </div>
+                )}
+
+                {isOwner && (
+                  <div className="flex items-center justify-between border-t border-border/70 pt-3">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="-ml-2 gap-1.5 text-muted-foreground hover:text-foreground"
+                      disabled={!blogId}
+                      onClick={() => setActiveDialog("members")}
+                    >
+                      <Users className="size-3.5" />
+                      Members
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="-mr-2 gap-1.5 text-muted-foreground hover:text-destructive"
+                      disabled={!blogId}
+                      onClick={() => setDeleteOpen(true)}
+                    >
+                      <Trash2 className="size-3.5" />
+                      Delete
+                    </Button>
+                  </div>
+                )}
+
+                {isOwner && !blogId && (
+                  <p className="-mt-2 text-xs text-muted-foreground">Save the post to invite collaborators, or delete it.</p>
+                )}
+              </section>
+            </div>
           </div>
         </aside>
 
